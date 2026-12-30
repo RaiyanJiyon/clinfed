@@ -83,7 +83,6 @@ CLINICAL_CLIPPING_RANGES = {
 
 # Features to drop due to data quality issues
 FEATURES_TO_DROP = {
-    'gender_M': 'All values are 0 (data quality issue in eICU)',
     'sofa_score': 'All values are 0 (not computed in eICU raw data)',
     'sapsii_score': 'All values are 0 (not computed in eICU raw data)',
     'charlson_index': 'All values are 0 (not computed in eICU raw data)',
