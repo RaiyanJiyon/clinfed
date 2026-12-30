@@ -52,19 +52,19 @@ def main() -> None:
         "subject_id", "hadm_id", "stay_id", "first_careunit", "hospital_expire_flag",
         "patientunitstayid", "patient_id", "hospitalid", "unittype",
     }
-    shared_25 = sorted(
+    shared_26 = sorted(
         c for c in (set(df.columns) & set(e_df.columns)) - meta
         if df[c].std() > 0 and e_df[c].std() > 0
     )
-    assert len(shared_25) == 25, f"Expected 25 shared features, got {len(shared_25)}"
+    assert len(shared_26) == 26, f"Expected 26 shared features, got {len(shared_26)}"
 
-    Xm = df[shared_25].fillna(0.0).values
-    Xe = e_df[shared_25].fillna(0.0).values
+    Xm = df[shared_26].fillna(0.0).values
+    Xe = e_df[shared_26].fillna(0.0).values
     ye = e_df["hospital_expire_flag"].values.astype(int)
     hosp_ids = e_df["hospitalid"].values
 
     # 1. Centralized LR regularization sweep (C in 1e-4 .. 100)
-    print("\n[1/4] Centralized LR C-sweep (5 seeds, 25 shared features)...")
+    print("\n[1/4] Centralized LR C-sweep (5 seeds, 26 shared features incl. gender_M)...")
     c_rows = []
     for C in [0.0001, 0.001, 0.01, 0.1, 1.0, 10.0, 100.0]:
         mv, ea = [], []
