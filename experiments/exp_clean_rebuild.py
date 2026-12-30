@@ -471,7 +471,7 @@ def _make_figures(conv_df, clip_df, cal_plot, byz_df, jdp_df, boot_df):
     # Fig 3: Byzantine Robustness Heatmap + Joint DP Comparison
     scen_ord = ["clean", "label-flip-1", "label-flip-2", "label-flip-3",
                 "sign-flip-1", "sign-flip-2", "sign-flip-3", "all-pos-1", "all-pos-2"]
-    slbls = ["Clean", "LF-1", "LF-2", "LF-3", "SF-1 (real)", "SF-2 (real)", "SF-3 (real)", "AllPos-1", "AllPos-2"]
+    slbls = ["Clean", "LF-1", "LF-2", "LF-3", "SF-1", "SF-2", "SF-3", "AllPos-1", "AllPos-2"]
     st_ord = ["FedAvg", "FedProx", "Median", "Krum"]
     pm = byz_df.groupby(["scenario", "strategy"])["auroc"].mean().unstack().loc[scen_ord, st_ord]
     ps = byz_df.groupby(["scenario", "strategy"])["auroc"].std(ddof=1).unstack().loc[scen_ord, st_ord]

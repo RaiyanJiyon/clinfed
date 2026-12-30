@@ -1,4 +1,4 @@
-This is pdfTeX, Version 3.141592653-2.6-1.40.28 (TeX Live 2025/Debian) (preloaded format=pdflatex 2026.5.27)  30 DEC 2026 19:14
+This is pdfTeX, Version 3.141592653-2.6-1.40.28 (TeX Live 2025/Debian) (preloaded format=pdflatex 2026.5.27)  30 DEC 2026 19:28
 entering extended mode
  restricted \write18 enabled.
  %&-line parsing enabled.
@@ -867,13 +867,13 @@ File: figures/fig_cal_pr.pdf Graphic file (type pdf)
 <use figures/fig_cal_pr.pdf>
 Package pdftex.def Info: figures/fig_cal_pr.pdf  used on input line 211.
 (pdftex.def)             Requested size: 433.43811pt x 160.34933pt.
-<figures/robustness_comprehensive_comparison.pdf, id=189, 753.4573pt x 303.8425
-1pt>
+<figures/robustness_comprehensive_comparison.pdf, id=189, 753.77472pt x 303.842
+51pt>
 File: figures/robustness_comprehensive_comparison.pdf Graphic file (type pdf)
 <use figures/robustness_comprehensive_comparison.pdf>
 Package pdftex.def Info: figures/robustness_comprehensive_comparison.pdf  used 
 on input line 268.
-(pdftex.def)             Requested size: 474.71906pt x 191.44034pt.
+(pdftex.def)             Requested size: 474.71906pt x 191.36151pt.
  [3]
 Underfull \vbox (badness 10000) has occurred while \output is active []
 
@@ -949,16 +949,16 @@ LaTeX2e <2025-11-01>
 L3 programming layer <2026-01-19>
  ***********
 Package rerunfilecheck Info: File `main.out' has not changed.
-(rerunfilecheck)             Checksum: 8327226AF393C7A4C6181659A2BC738B;2824.
+(rerunfilecheck)             Checksum: D1156BFAD8366DB0A9150FF74E96EB7D;2824.
  ) 
 Here is how much of TeX's memory you used:
- 22760 strings out of 469438
- 422993 string characters out of 5468410
- 845950 words of memory out of 5000000
+ 22761 strings out of 469438
+ 423003 string characters out of 5468410
+ 846011 words of memory out of 5000000
  50962 multiletter control sequences out of 15000+600000
  672157 words of font info for 130 fonts, out of 8000000 for 9000
  59 hyphenation exceptions out of 8191
- 84i,11n,94p,1783b,864s stack positions out of 10000i,1000n,20000p,200000b,200000s
+ 84i,11n,94p,1808b,864s stack positions out of 10000i,1000n,20000p,200000b,200000s
 </usr/share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmbx10.pfb></us
 r/share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmbx8.pfb></usr/share
 /texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmbx9.pfb></usr/share/texliv
@@ -980,10 +980,10 @@ pe1/public/amsfonts/cm/cmsy9.pfb></usr/share/texlive/texmf-dist/fonts/type1/urw
 .pfb></usr/share/texlive/texmf-dist/fonts/type1/urw/times/utmbi8a.pfb></usr/sha
 re/texlive/texmf-dist/fonts/type1/urw/times/utmr8a.pfb></usr/share/texlive/texm
 f-dist/fonts/type1/urw/times/utmri8a.pfb>
-Output written on main.pdf (7 pages, 429348 bytes).
+Output written on main.pdf (7 pages, 429625 bytes).
 PDF statistics:
- 442 PDF objects out of 1000 (max. 8388607)
- 330 compressed objects within 4 object streams
- 68 named destinations out of 1000 (max. 500000)
+ 443 PDF objects out of 1000 (max. 8388607)
+ 331 compressed objects within 4 object streams
+ 69 named destinations out of 1000 (max. 500000)
  145 words of extra memory for PDF output out of 10000 (max. 10000000)
 
