@@ -62,6 +62,8 @@ class FederatedTrainer:
         fedf2_local_val_fraction: float = FEDF2_LOCAL_VAL_FRACTION,
         class_weight: Optional[str] = CLASS_WEIGHT,
         random_seed: int = RANDOM_SEED,
+        sign_flip_clients: Optional[List[str]] = None,
+        sign_flip_scale: float = 1.0,
     ):
         self.clients = clients
         self.val_data = val_data
@@ -79,6 +81,8 @@ class FederatedTrainer:
         self.fedf2_local_val_fraction = fedf2_local_val_fraction
         self.class_weight = class_weight
         self.random_seed = random_seed
+        self.sign_flip_clients = set(sign_flip_clients or [])
+        self.sign_flip_scale = float(sign_flip_scale)
 
         if self.aggregation_strategy not in ["fedavg", "fedprox", "fedf2", "median", "krum"]:
             raise ValueError(f"Unknown aggregation strategy: {aggregation_strategy}")
@@ -285,8 +289,17 @@ class FederatedTrainer:
 
     def federated_round(self, round_num: int, global_weights: Dict) -> Tuple[Dict, List[Dict], Optional[int]]:
         client_results = []
+        w_t = global_weights["coef"]
+        b_t = float(global_weights["intercept"])
         for unit_name in sorted(self.clients.keys()):
-            client_results.append(self.train_client_local(unit_name, global_weights=global_weights))
+            res = self.train_client_local(unit_name, global_weights=global_weights)
+            # True Byzantine update sign-flip attack: Delta w_k <- -s * Delta w_k
+            if unit_name in self.sign_flip_clients:
+                dw = res["weights"]["coef"] - w_t
+                db = float(res["weights"]["intercept"]) - b_t
+                res["weights"]["coef"] = w_t - self.sign_flip_scale * dw
+                res["weights"]["intercept"] = b_t - self.sign_flip_scale * db
+            client_results.append(res)
         new_weights, sel_idx = self.aggregate_weights(client_results)
         return new_weights, client_results, sel_idx
 
