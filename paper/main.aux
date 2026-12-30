@@ -64,7 +64,6 @@
 \newlabel{fig:cal_pr}{{3}{5}{Seed-42 reliability diagram (\textit {left}) and precision--recall curves (\textit {right}). Raw class-weighted FedAvg is shifted upward (ECE 0.237); Platt scaling brings ECE below 0.01 for centralized and federated models alike}{figure.3}{}}
 \@writefile{lof}{\contentsline {figure}{\numberline {4}{\ignorespaces \textit  {Left:} 5-seed non-private robustness heatmap across label-flip (LF), real update sign-flip (SF), and all-positive (AllPos) attacks. \textit  {Right:} 3-seed joint DP-SGD ($\sigma =4.80$) + robust aggregation.}}{5}{figure.4}\protected@file@percent }
 \newlabel{fig:robustness}{{4}{5}{\textit {Left:} 5-seed non-private robustness heatmap across label-flip (LF), real update sign-flip (SF), and all-positive (AllPos) attacks. \textit {Right:} 3-seed joint DP-SGD ($\sigma =4.80$) + robust aggregation}{figure.4}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {VI}Conclusion}{5}{section.6}\protected@file@percent }
 \citation{eicu2018}
 \bibstyle{IEEEtran}
 \bibdata{references}
@@ -75,16 +74,17 @@
 \bibcite{mcmahan2017communication}{5}
 \bibcite{kairouz2021advances}{6}
 \bibcite{rieke2020future}{7}
+\@writefile{lot}{\contentsline {table}{\numberline {V}{\ignorespaces Frozen zero-shot external validation on 131,517 eICU-CRD admissions across 207 unseen hospitals (25 shared features). 95\% CIs and paired two-sided $p$-values vs.\ Median use 1,000 hospital-cluster bootstrap resamples on 5-seed ensemble predictions. $^*$Sensitivity analysis: $C=0.01$ was chosen using eICU results, not MIMIC-IV validation.}}{6}{table.5}\protected@file@percent }
+\newlabel{tab:external}{{V}{6}{Frozen zero-shot external validation on 131,517 eICU-CRD admissions across 207 unseen hospitals (25 shared features). 95\% CIs and paired two-sided $p$-values vs.\ Median use 1,000 hospital-cluster bootstrap resamples on 5-seed ensemble predictions. $^*$Sensitivity analysis: $C=0.01$ was chosen using eICU results, not MIMIC-IV validation}{table.5}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {5}{\ignorespaces Zero-shot eICU-CRD AUROC across 207 unseen hospitals (131,517 admissions, 25 shared features). \textit  {Left:} pooled and federated models with 95\% hospital-cluster bootstrap CIs (1,000 resamples). \textit  {Right:} individual single-unit MIMIC-IV models (5-seed mean $\pm $ SD); MICU and MICU/SICU (red) transfer poorly, dragging down pooled and FedAvg models.}}{6}{figure.5}\protected@file@percent }
+\newlabel{fig:external}{{5}{6}{Zero-shot eICU-CRD AUROC across 207 unseen hospitals (131,517 admissions, 25 shared features). \textit {Left:} pooled and federated models with 95\% hospital-cluster bootstrap CIs (1,000 resamples). \textit {Right:} individual single-unit MIMIC-IV models (5-seed mean $\pm $ SD); MICU and MICU/SICU (red) transfer poorly, dragging down pooled and FedAvg models}{figure.5}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {VI}Conclusion}{6}{section.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{References}{6}{section*.3}\protected@file@percent }
 \bibcite{antunes2022federated}{8}
 \bibcite{xu2021federated}{9}
 \bibcite{dayan2021federated}{10}
 \bibcite{pati2022federated}{11}
 \bibcite{zhao2018federated}{12}
-\@writefile{lot}{\contentsline {table}{\numberline {V}{\ignorespaces Frozen zero-shot external validation on 131,517 eICU-CRD admissions across 207 unseen hospitals (25 shared features). 95\% CIs and paired two-sided $p$-values vs.\ Median use 1,000 hospital-cluster bootstrap resamples on 5-seed ensemble predictions.}}{6}{table.5}\protected@file@percent }
-\newlabel{tab:external}{{V}{6}{Frozen zero-shot external validation on 131,517 eICU-CRD admissions across 207 unseen hospitals (25 shared features). 95\% CIs and paired two-sided $p$-values vs.\ Median use 1,000 hospital-cluster bootstrap resamples on 5-seed ensemble predictions}{table.5}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {5}{\ignorespaces Zero-shot eICU-CRD AUROC across 207 unseen hospitals (131,517 admissions, 25 shared features). \textit  {Left:} pooled and federated models with 95\% hospital-cluster bootstrap CIs (1,000 resamples). \textit  {Right:} individual single-unit MIMIC-IV models (5-seed mean $\pm $ SD); MICU and MICU/SICU (red) transfer poorly, dragging down pooled and FedAvg models.}}{6}{figure.5}\protected@file@percent }
-\newlabel{fig:external}{{5}{6}{Zero-shot eICU-CRD AUROC across 207 unseen hospitals (131,517 admissions, 25 shared features). \textit {Left:} pooled and federated models with 95\% hospital-cluster bootstrap CIs (1,000 resamples). \textit {Right:} individual single-unit MIMIC-IV models (5-seed mean $\pm $ SD); MICU and MICU/SICU (red) transfer poorly, dragging down pooled and FedAvg models}{figure.5}{}}
-\@writefile{toc}{\contentsline {section}{References}{6}{section*.3}\protected@file@percent }
 \bibcite{li2020federated}{13}
 \bibcite{fedprox}{14}
 \bibcite{zhu2019deep}{15}
