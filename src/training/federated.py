@@ -286,18 +286,18 @@ class FederatedTrainer:
                 if len(batch_indices) == 0:
                     continue
 
-                per_sample_grads = []
-                for idx in batch_indices:
-                    x_i = X_scaled[idx]
-                    y_i = float(y[idx])
-                    logit = float(np.dot(x_i, coef) + intercept)
-                    prediction = float(self._sigmoid(np.array([logit]))[0])
-                    error = prediction - y_i
-                    grad_vector = np.concatenate([error * x_i, np.array([error])])
-                    clipped_grad, _ = self.privacy.clip_gradient(grad_vector)
-                    per_sample_grads.append(clipped_grad)
-
-                batch_gradient = np.mean(per_sample_grads, axis=0)
+                X_b = X_scaled[batch_indices]
+                y_b = y[batch_indices].astype(np.float64)
+                logits = X_b @ coef + intercept
+                preds = self._sigmoid(logits)
+                errors = preds - y_b
+                # Vectorized per-sample gradients: [error_i * x_i, error_i]
+                grads = np.empty((len(batch_indices), n_features + 1), dtype=np.float64)
+                grads[:, :-1] = errors[:, None] * X_b
+                grads[:, -1] = errors
+                norms = np.linalg.norm(grads, axis=1, keepdims=True)
+                clip_scales = np.minimum(1.0, self.privacy.clipping_norm / np.maximum(norms, 1e-12))
+                batch_gradient = np.mean(grads * clip_scales, axis=0)
 
                 if has_global:
                     proximal_gradient = np.concatenate([
@@ -338,75 +338,61 @@ class FederatedTrainer:
         epochs: int = 1
     ) -> Dict:
         """
-        Train client using FedProx (with proximal regularization term).
-        
-        FedProx adds a proximal term: λ/2 * ||w - w_global||^2 to the local loss.
-        This helps with convergence under non-IID data by penalizing deviation from global model.
-        
-        Args:
-            X_scaled: Scaled feature matrix
-            y: Labels
-            global_weights: Global model weights (Dict with 'coef' and 'intercept')
-            epochs: Number of local SGD epochs
-        
-        Returns:
-            Dict with 'coef', 'intercept', 'classes', 'loss' keys
+        Train client using FedProx (exact convex proximal logistic regression).
+
+        Minimizes class-weighted binary cross-entropy plus the L2 proximal term:
+            L(w, b) = (1/N) * sum_i s_i * log(1 + exp(-y_i' (x_i^T w + b)))
+                      + (mu / 2) * (||w - w_global||^2 + (b - b_global)^2)
         """
         if global_weights is None:
-            # First round: use FedAvg since there's no global model yet
             return self._train_fedavg_client(X_scaled, y, epochs)
-        
-        # Use SGDClassifier for more control over training with proximal term
-        model = SGDClassifier(
-            loss='log_loss',  # Logistic regression loss
-            max_iter=epochs,
-            random_state=self.random_seed,
-            warm_start=True,
-            learning_rate='optimal',
-            eta0=self.learning_rate,
-            n_jobs=1,
-            class_weight=CLASS_WEIGHT
-        )
-        
-        # Initialize with global weights
-        w_global = global_weights['coef'].copy()
-        b_global = global_weights['intercept']
-        
-        # First iteration: fit from scratch
-        model.fit(X_scaled, y)
-        
-        # Apply proximal regularization through iterative updates
-        # The proximal term λ/2 * ||w - w_global||^2 acts to regularize updates
-        for _ in range(max(0, epochs - 1)):
-            # Get current weights
-            w_current = model.coef_[0].copy()
-            b_current = model.intercept_[0]
-            
-            # Compute proximal-adjusted gradient direction
-            # w_new = (1 - step_size * μ) * w_current + step_size * μ * w_global
-            step_size = self.learning_rate
-            w_adjusted = (1 - step_size * self.fedprox_mu) * w_current + \
-                         step_size * self.fedprox_mu * w_global
-            b_adjusted = (1 - step_size * self.fedprox_mu) * b_current + \
-                         step_size * self.fedprox_mu * b_global
-            
-            # Update model weights to reflect proximal constraint
-            model.coef_[0] = w_adjusted
-            model.intercept_[0] = b_adjusted
-        
-        # Compute final loss
-        from sklearn.metrics import log_loss
-        y_pred_proba = model.predict_proba(X_scaled)
-        loss = log_loss(y, y_pred_proba)
-        
-        # Add proximal term to loss for logging
-        proximal_loss = self.fedprox_mu / 2 * np.sum((model.coef_[0] - w_global) ** 2)
-        
+
+        from scipy.optimize import minimize
+
+        n_samples, n_features = X_scaled.shape
+        w_global = global_weights['coef'].copy().astype(np.float64)
+        b_global = float(global_weights['intercept'])
+
+        # Match LogisticRegression(class_weight='balanced') sample weights
+        if CLASS_WEIGHT == 'balanced':
+            n_pos = max(1.0, float(np.sum(y == 1)))
+            n_neg = max(1.0, float(np.sum(y == 0)))
+            sample_w = np.where(y == 1, n_samples / (2.0 * n_pos), n_samples / (2.0 * n_neg))
+        else:
+            sample_w = np.ones(n_samples, dtype=np.float64)
+
+        inv_n = 1.0 / n_samples
+        mu = float(self.fedprox_mu)
+        # Small L2 term (1 / C=1.0 default in sklearn LR) for numerical parity
+        l2_reg = inv_n
+
+        def obj_and_grad(params):
+            w = params[:-1]
+            b = params[-1]
+            logits = np.clip(X_scaled @ w + b, -30.0, 30.0)
+            probs = 1.0 / (1.0 + np.exp(-logits))
+            eps = 1e-15
+            probs_c = np.clip(probs, eps, 1.0 - eps)
+            ce = -np.sum(sample_w * (y * np.log(probs_c) + (1.0 - y) * np.log(1.0 - probs_c))) * inv_n
+            prox = 0.5 * mu * (np.sum((w - w_global) ** 2) + (b - b_global) ** 2)
+            reg = 0.5 * l2_reg * np.sum(w ** 2)
+            loss = ce + prox + reg
+
+            diff = sample_w * (probs - y) * inv_n
+            grad_w = X_scaled.T @ diff + mu * (w - w_global) + l2_reg * w
+            grad_b = float(np.sum(diff)) + mu * (b - b_global)
+            return loss, np.append(grad_w, grad_b)
+
+        init_params = np.append(w_global, b_global)
+        res = minimize(obj_and_grad, init_params, jac=True, method='L-BFGS-B', options={'maxiter': 500})
+        w_opt = res.x[:-1]
+        b_opt = float(res.x[-1])
+
         return {
-            'coef': model.coef_[0],
-            'intercept': model.intercept_[0],
-            'classes': model.classes_,
-            'loss': loss + proximal_loss
+            'coef': w_opt,
+            'intercept': b_opt,
+            'classes': np.array([0, 1]),
+            'loss': float(res.fun)
         }
     
     def _compute_local_f2(
@@ -497,10 +483,12 @@ class FederatedTrainer:
                     distances[i, j] = dist
                     distances[j, i] = dist
             
-            # Select the client with smallest average distance to neighbors
-            f = max(0, int(n_clients / 2) - 1)  # Number of neighbors to consider
-            avg_distances = np.sum(np.sort(distances, axis=1)[:, :f+1], axis=1) / (f + 1)
-            selected_idx = np.argmin(avg_distances)
+            # Krum: sum squared Euclidean distances to the m = n - f - 2 nearest peers (excluding self)
+            f_max = max(0, (n_clients - 3) // 2)
+            m = max(1, n_clients - f_max - 2)
+            # Exclude self (index 0 after sorting, distance 0) and sum squared distances
+            scores = np.sum(np.sort(distances ** 2, axis=1)[:, 1:m + 1], axis=1)
+            selected_idx = int(np.argmin(scores))
             
             avg_coef = coefs[selected_idx]
             avg_intercept = intercepts[selected_idx]

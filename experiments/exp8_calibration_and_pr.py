@@ -205,7 +205,7 @@ def main():
     ax_cal.set_xlabel('Mean Predicted Probability')
     ax_cal.set_ylabel('Fraction of Positives')
     ax_cal.set_title('Reliability Diagram (Calibration Curves)')
-    ax_cal.legend(loc='lower right', frameon=True, facecolor='white', edgecolor='none')
+    ax_cal.legend(loc='upper left', frameon=True, facecolor='white', edgecolor='none', framealpha=0.9)
     
     # Beautify reliability axes
     ax_cal.grid(True, color="#E2E8F0", linestyle="--", linewidth=0.5, alpha=0.7)

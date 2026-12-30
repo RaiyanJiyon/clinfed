@@ -103,11 +103,11 @@ def figure1_main_results() -> None:
 
     # Plot AUROC
     axes[0].bar(models, auroc, color=PALETTE_MUTED[:len(models)], edgecolor="#2D3748", linewidth=0.5, width=0.55)
-    axes[0].set_title("Validation AUROC")
+    axes[0].set_title("Test AUROC")
     axes[0].set_ylabel("Score")
     axes[0].set_ylim(0.82, 0.91)
-    axes[0].axhline(0.85, color=COLOR_ALERT, linestyle="--", linewidth=1.2, label="Clinical Target (0.85)")
-    axes[0].tick_params(axis="x", rotation=15)
+    axes[0].axhline(0.85, color=COLOR_ALERT, linestyle="--", linewidth=1.2, label="Reference (0.85)")
+    axes[0].tick_params(axis="x", rotation=18, labelsize=8.2)
     for bar, value in zip(axes[0].patches, auroc):
         axes[0].text(
             bar.get_x() + bar.get_width() / 2,
@@ -153,11 +153,11 @@ def figure1_main_results() -> None:
                 fontsize=8.5,
                 color="#2D3748"
             )
-    axes[1].set_title("Clinical Recall (Sensitivity)")
+    axes[1].set_title("Recall at Fixed $\\tau = 0.39$ (Platt-Scaled FL)")
     axes[1].set_ylabel("Recall (%)")
     axes[1].set_ylim(0, 100)
     axes[1].axhline(80.0, color=COLOR_ALERT, linestyle="--", linewidth=1.2, label="Clinical Target (80%)")
-    axes[1].tick_params(axis="x", rotation=15)
+    axes[1].tick_params(axis="x", rotation=18, labelsize=8.2)
     _beautify_axes(axes[1])
 
     fig.suptitle("Centralized vs. Federated Learning Performance on MIMIC-IV", y=1.02)
@@ -189,7 +189,8 @@ def figure2_scalability() -> None:
     )
     ax.set_title("Scaling Client Node Count")
     ax.set_xlabel("Number of Client Sites")
-    ax.set_ylabel("Validation AUROC", color=COLOR_PRIMARY)
+    ax.set_xticks(scaling["n_clients"].tolist())
+    ax.set_ylabel("Test AUROC", color=COLOR_PRIMARY)
     ax2.set_ylabel("Throughput (samples/sec)", color=COLOR_ACCENT)
     ax.set_ylim(0.86, 0.90)
     ax.tick_params(axis="y", labelcolor=COLOR_PRIMARY)
@@ -217,7 +218,7 @@ def figure2_scalability() -> None:
     ax.set_xticklabels(dropout_labels)
     ax.set_title("Client Dropout Stress Test")
     ax.set_xlabel("Simulated Network Offline Rate")
-    ax.set_ylabel("Validation AUROC", color=COLOR_PRIMARY)
+    ax.set_ylabel("Test AUROC", color=COLOR_PRIMARY)
     ax2.set_ylabel("Throughput (samples/sec)", color=COLOR_ACCENT)
     ax.set_ylim(0.86, 0.90)
     ax.tick_params(axis="y", labelcolor=COLOR_PRIMARY)
@@ -315,14 +316,14 @@ def figure4_feature_drift() -> None:
     axes[0].tick_params(axis='y', labelsize=10)
     
     axes[0].set_title("Mean Feature Importance Across Sites", fontsize=12, fontweight='bold')
-    axes[0].set_xlabel("Mean SHAP/Weight Importance", fontsize=11)
+    axes[0].set_xlabel("Mean Absolute Weight Importance", fontsize=11)
     axes[0].margins(y=0.01)
     # Horizontal grid
     axes[0].grid(True, axis="x", color="#E2E8F0", linestyle="--", linewidth=0.5, alpha=0.7)
     axes[0].spines['top'].set_visible(False)
     axes[0].spines['right'].set_visible(False)
 
-    top_drift = drift.head(10).iloc[::-1]
+    top_drift = drift.head(10).sort_values("cv", ascending=True)
     # Rename features in the index
     top_drift_labels = [feature_names.get(label, label) for label in top_drift.index]
     axes[1].barh(range(len(top_drift)), top_drift["cv"], color=COLOR_ACCENT, edgecolor="#2D3748", linewidth=0.5, height=0.7)
@@ -353,17 +354,19 @@ def figure5_privacy_tradeoff() -> None:
     sns.set_theme(style="white")
     fig, axes = plt.subplots(1, 3, figsize=(13, 4.2), sharex=True)
     metrics = ["auroc", "brier", "ece"]
+    ylabels = ["AUROC", "Brier Score", "ECE"]
     titles = ["AUROC (Utility)", "Brier Score (Calibration)", "ECE (Calibration Error)"]
     colors = {"Baseline": COLOR_PRIMARY, "DP Enabled": COLOR_ACCENT}
 
-    for ax, metric, title in zip(axes, metrics, titles):
-        sns.boxplot(data=df, x="condition", y=metric, ax=ax, palette=colors, width=0.45, linewidth=1.0, fliersize=0)
+    for ax, metric, ylabel, title in zip(axes, metrics, ylabels, titles):
+        sns.boxplot(data=df, x="condition", y=metric, hue="condition", legend=False, ax=ax, palette=colors, width=0.45, linewidth=1.0, fliersize=0)
         sns.stripplot(data=df, x="condition", y=metric, ax=ax, color="#2D3748", size=3.5, alpha=0.7, jitter=0.1)
         ax.set_title(title)
+        ax.set_ylabel(ylabel)
         ax.set_xlabel("")
         _beautify_axes(ax)
 
-    fig.suptitle("Privacy-Utility Trade-off under DP-SGD (ε=4.36, δ=10^-5)", y=1.03)
+    fig.suptitle(r"Privacy–Utility Trade-off under DP-SGD ($\varepsilon=4.36$, $\delta=10^{-5}$; uncalibrated DP vs. calibrated baseline)", y=1.03, fontsize=11.5)
     fig.tight_layout()
     save_figure(fig, "figure5_privacy_tradeoff")
     plt.close(fig)

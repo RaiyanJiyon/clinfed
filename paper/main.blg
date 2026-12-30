@@ -13,44 +13,44 @@ Database file #1: references.bib
 -- See the "IEEEtran_bst_HOWTO.pdf" manual for usage information.
 
 Done.
-You've used 45 entries,
+You've used 43 entries,
             4087 wiz_defined-function locations,
-            1085 strings with 17684 characters,
-and the built_in function-call counts, 41468 in all, are:
-= -- 3304
-> -- 1221
-< -- 361
-+ -- 659
-- -- 235
-* -- 2062
-:= -- 5911
-add.period$ -- 100
-call.type$ -- 45
-change.case$ -- 46
-chr.to.int$ -- 795
-cite$ -- 45
-duplicate$ -- 2910
-empty$ -- 3175
-format.name$ -- 274
-if$ -- 9747
+            1072 strings with 17217 characters,
+and the built_in function-call counts, 40240 in all, are:
+= -- 3187
+> -- 1189
+< -- 352
++ -- 648
+- -- 234
+* -- 2003
+:= -- 5688
+add.period$ -- 95
+call.type$ -- 43
+change.case$ -- 44
+chr.to.int$ -- 786
+cite$ -- 43
+duplicate$ -- 2807
+empty$ -- 3099
+format.name$ -- 265
+if$ -- 9468
 int.to.chr$ -- 0
-int.to.str$ -- 45
-missing$ -- 542
-newline$ -- 166
-num.names$ -- 45
-pop$ -- 1235
+int.to.str$ -- 43
+missing$ -- 524
+newline$ -- 160
+num.names$ -- 43
+pop$ -- 1202
 preamble$ -- 1
 purify$ -- 0
 quote$ -- 2
-skip$ -- 3187
+skip$ -- 3090
 stack$ -- 0
-substring$ -- 1975
-swap$ -- 2508
-text.length$ -- 96
+substring$ -- 1965
+swap$ -- 2426
+text.length$ -- 90
 text.prefix$ -- 0
 top$ -- 5
-type$ -- 45
+type$ -- 43
 warning$ -- 0
-while$ -- 188
-width$ -- 47
-write$ -- 491
+while$ -- 181
+width$ -- 45
+write$ -- 469
