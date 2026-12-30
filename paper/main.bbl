@@ -255,12 +255,6 @@ J.~Wang, Q.~Liu, H.~Liang, G.~Joshi, and H.~V. Poor, ``Tackling the objective
   \emph{Advances in Neural Information Processing Systems}, vol.~33, 2020, pp.
   7611--7623.
 
-\bibitem{delong1988comparing}
-E.~R. DeLong, D.~M. DeLong, and D.~L. Clarke-Pearson, ``Comparing the areas
-  under two or more correlated receiver operating characteristic curves: A
-  nonparametric approach,'' \emph{Biometrics}, vol.~44, no.~3, pp. 837--845,
-  1988.
-
 \bibitem{grinsztajn2022tree}
 L.~Grinsztajn, E.~Oyallon, and G.~Varoquaux, ``Why do tree-based models still
   outperform deep learning on typical tabular data?'' in \emph{Advances in

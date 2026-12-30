@@ -80,7 +80,7 @@
 \maketitle
 
 \begin{abstract}
-Privacy regulations such as HIPAA and GDPR restrict multi-center pooling of raw electronic health records, while single-institution datasets limit generalizability. This paper presents a comprehensive empirical benchmark of federated learning (FL) for Intensive Care Unit (ICU) mortality prediction under Non-IID conditions. We evaluate five aggregation rules (FedAvg, FedProx, coordinate-wise Median, Krum, and validation-weighted FedF2), per-sample differential privacy (DP-SGD), data-poisoning attacks, joint DP-plus-robust aggregation, and a multi-$\epsilon$ privacy--utility--robustness sweep ($\epsilon \in \{0.22, 1.0, 3.0, 8.0, \infty\}$). MIMIC-IV (65,273 unique patients, first ICU stay, 27 active features) is partitioned into seven care-unit clients. Over five stratified seeds, centralized logistic regression reaches $0.8899 \pm 0.0074$ AUROC, matching FedAvg ($0.8859 \pm 0.0065$) and a corrected convex FedProx solver ($\mu=0.01$, $0.8859 \pm 0.0066$), while outperforming the mean local-only ICU model ($0.8676 \pm 0.0061$). Crucially, in \emph{zero-shot frozen external validation} on all 131,517 eICU-CRD admissions across 207 unseen hospitals (26 shared active features), Median ($0.8223 \pm 0.0020$) and FedAvg ($0.8126 \pm 0.0035$) significantly outperform both centralized LR ($0.7954 \pm 0.0129$) and Krum ($0.7609 \pm 0.0139$). Under three-of-seven label-flip clients, Krum ($0.8675 \pm 0.0132$) and Median ($0.8576 \pm 0.0198$) remain robust whereas FedAvg ($0.7479 \pm 0.0902$), FedProx ($0.7435 \pm 0.1019$), and FedF2 ($0.6287 \pm 0.0803$) degrade sharply. With Platt calibration, DP-SGD achieves identical ECE to FedAvg ($0.0106$ vs.\ $0.0108$) and flat clean AUROC across $\epsilon \in [0.22, 8.0]$ ($0.845$--$0.847$ vs.\ $0.882$ non-private), revealing that per-sample clipping and SGD convergence—not Gaussian noise—dominate the DP--robustness gap. Exploratory federated XGBoost via soft voting (non-private) reaches 0.9155 AUROC. These results demonstrate strong cross-hospital generalization for federated linear models while clarifying key privacy, calibration, and robustness trade-offs.
+Privacy regulations restrict pooling raw electronic health records across hospitals, limiting clinical mortality models trained on single institutions. We present a true multi-round federated learning benchmark for intensive care unit mortality prediction across seven care units of MIMIC-IV (65,273 unique patients, 27 active predictors). Using one unified mini-batch stochastic gradient descent loop with balanced class weighting across ten communication rounds, we evaluate federated averaging, federated proximal, validation-weighted aggregation, coordinate-wise median, Krum, per-sample differentially private gradient descent, poisoning attacks, and joint privacy with robust aggregation. Across five seeds, federated averaging approaches centralized logistic regression (0.8826 versus 0.8899 area under the receiver operating characteristic curve) and outperforms the mean single-unit model (0.8676). When both centralized and federated models are Platt-calibrated, recall at a shared threshold of 0.39 differs by only one percentage point (46.1 versus 45.1 percent). Under three-of-seven label-flip attacks, Krum (0.8688) and median (0.8656) remain resilient while averaging drops to 0.7245; combining differential privacy with Krum retains 0.8036. A clipping-only ablation demonstrates that per-sample gradient clipping explains nearly the entire privacy utility loss. In zero-shot external validation on 131,517 admissions across 207 unseen hospitals in the eICU database using 25 non-constant shared features, median (0.8142) outperforms regularization-tuned centralized regression (0.8070, paired p equals 0.039). These findings matter clinically because robust federated aggregation improves cross-hospital generalization without sharing patient records.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -145,9 +145,9 @@ Moving from controlled experiments to hospital networks, however, exposes a prob
 
 There is also a security dimension. FL avoids transmitting raw data, but the updates that are transmitted can leak information: Zhu et al.\ showed that an attacker may, under favorable conditions, reconstruct training records from gradients~\cite{zhu2019deep}. Formal protection requires mathematical guarantees such as differential privacy~\cite{dwork2014algorithmic, abadi2016deep}. Prompted by these concerns, we built a benchmark pipeline for federated ICU mortality prediction using MIMIC-IV (Medical Information Mart for Intensive Care IV). We create Non-IID client groups by partitioning the data into ICU care units, and we replicate the federated experiment on seven hospitals of the eICU Collaborative Research Database (eICU-CRD). Our contributions are:
 \begin{itemize}
-\item \textbf{Benchmark.} We provide an empirical comparison of FedAvg, FedProx, coordinate-wise Median, Krum, and a validation-weighted variant (FedF2) for ICU mortality prediction with seven care-unit clients (a single-institution proxy for Non-IID data), together with a seven-hospital federated replication on eICU-CRD.
-\item \textbf{Byzantine robustness and joint DP evaluation.} Over five seeds under label-flip, sign-flip, and adaptive poisoning of 1--3 of 7 clients, Median ($0.8576 \pm 0.0198$ under LF-3) and Krum ($0.8675 \pm 0.0132$) remain stable while FedAvg, FedProx, and FedF2 degrade sharply. Joint DP-SGD + robust-aggregation experiments reveal that DP noise substantially weakens clean Median/Krum utility and LF-3 resilience.
-\item \textbf{Operating points and privacy.} We show that threshold transfer from a centralized model loses sensitivity (43.5\% versus 85.2\% recall at $\tau=0.39$); we report Platt-calibrated DP-SGD vs.\ calibrated FedAvg across five seeds (matching ECE at $0.0106$ vs.\ $0.0108$) and a negative result for F2-score client weighting.
+\item \textbf{True multi-round benchmark and external validation.} Using a unified ten-round class-weighted SGD pipeline across five seeds, we compare five aggregation rules on MIMIC-IV and perform zero-shot external validation on 131,517 admissions across 207 unseen eICU-CRD hospitals (25 non-constant shared features), where Median significantly outperforms regularization-tuned centralized LR ($0.8142$ vs.\ $0.8070$, $p=0.0391$).
+\item \textbf{Byzantine robustness and joint DP evaluation.} Under 1--3 of 7 label-flip, sign-flip, and adaptive attacks, Krum ($m=3$, $0.8688$) and Median ($0.8656$) remain resilient while FedAvg ($0.7245$), FedProx ($0.7210$), and FedF2 ($0.6729$) degrade; combining DP-SGD ($\sigma=4.80$, worst-case client $\epsilon=0.90$) with Krum retains $0.8036$ under three label-flip clients.
+\item \textbf{Clipping-dominated privacy loss and fair calibration.} With identical optimizer and class weighting, clipping alone ($C=1.0$) accounts for nearly the entire clean DP AUROC drop ($0.8826 \rightarrow 0.8686$ vs.\ $0.8692$ with $\sigma=4.80$ noise). When both centralized and federated models are Platt-calibrated, recall at $\tau=0.39$ matches closely ($46.1\%$ vs.\ $45.1\%$).
 \end{itemize}
 
 The remainder of this paper is organized as follows. Section~\ref{sec:related} reviews related work. Section~\ref{sec:method} describes the methodology. Section~\ref{sec:results} presents the results, including the Byzantine, privacy, scalability, and eICU-CRD experiments. Section~\ref{sec:limits} discusses limitations, and Section~\ref{sec:conclusion} concludes.
@@ -159,7 +159,7 @@ Federated Learning has emerged as a promising paradigm for collaborative healthc
 
 Non-IID data is one of the main challenges in healthcare FL. Hospitals differ in patient populations, disease prevalence, and treatment protocols, violating the assumptions behind FedAvg. Li et al.~\cite{li2020convergence} showed theoretically that FedAvg converges more slowly under heterogeneous client distributions, and Zhao et al.~\cite{zhao2018federated} observed accuracy degradation of up to 55\% relative to IID training in an extreme label-skew setting. Proposed remedies include FedProx~\cite{fedprox}, SCAFFOLD~\cite{scaffold}, and personalization methods such as Ditto and MAML-based approaches~\cite{li2021ditto,fallah2020personalized}. Many of these add computational complexity or target client personalization rather than a robust global model, and most evaluations use generic benchmark data rather than EHR data. Clinical data add severe class imbalance, missing values, and varying prevalence across hospitals, so the behavior of these methods in ICU settings is insufficiently explored. Our benchmark therefore includes FedProx and builds ICU-specific Non-IID client partitions from MIMIC-IV, followed by a federated replication on eICU-CRD.
 
-Model updates themselves may leak sensitive information. Zhu et al.~\cite{zhu2019deep} reconstructed training samples from shared gradients, and membership-inference and model-inversion attacks expose information without access to the underlying data~\cite{shokri2016membership,fredrikson2014privacy}. Differential Privacy (DP), in particular DP-SGD~\cite{abadi2016deep,dwork2014algorithmic}, is a standard mechanism for formal guarantees, although stronger privacy generally reduces utility and can affect minority classes disproportionately~\cite{bagdasaryan2019differential}. In parallel, Byzantine-resilient aggregation rules such as Krum~\cite{blanchard2017machine} and coordinate-wise Median~\cite{yin2018byzantine} defend against malicious client updates at low computational cost. Privacy, robustness, and optimization are usually studied separately, often on synthetic benchmarks. This work contributes an empirical comparison of these components on clinical data. We evaluate DP-SGD and Byzantine-robust aggregation within one pipeline but in separate experiments; their interaction is not evaluated here.
+Model updates themselves may leak sensitive information. Zhu et al.~\cite{zhu2019deep} reconstructed training samples from shared gradients, and membership-inference and model-inversion attacks expose information without access to the underlying data~\cite{shokri2016membership,fredrikson2014privacy}. Differential Privacy (DP), in particular DP-SGD~\cite{abadi2016deep,dwork2014algorithmic}, is a standard mechanism for formal guarantees, although stronger privacy generally reduces utility and can affect minority classes disproportionately~\cite{bagdasaryan2019differential}. In parallel, Byzantine-resilient aggregation rules such as Krum~\cite{blanchard2017machine} and coordinate-wise Median~\cite{yin2018byzantine} defend against malicious client updates at low computational cost. Privacy, robustness, and optimization are usually studied separately, often on synthetic benchmarks. This work contributes an empirical comparison of these components on clinical data, evaluating DP-SGD and Byzantine-robust aggregation both separately and jointly within one unified pipeline (Tables~\ref{tab:byzantine_robustness} and~\ref{tab:joint_dp_byzantine}).
 
 Reliable evaluation is equally important for clinical decision support. ICU mortality data are imbalanced, so accuracy is an inadequate indicator, and precision--recall analysis is more informative than ROC analysis on imbalanced data~\cite{saito2015precision}. Because a missed high-risk patient (false negative) is generally costlier than a false alarm, we report recall and precision at explicit operating points alongside AUROC. Trustworthy deployment also requires external validation, reliable probability estimates, and robustness across heterogeneous hospital populations~\cite{wiens2019do}. Motivated by these considerations, this work benchmarks FL for ICU mortality prediction with Non-IID partitioning of MIMIC-IV, a cross-dataset federated replication on eICU-CRD, DP-SGD, Krum and Median aggregation, and calibration-aware evaluation.
 
@@ -170,17 +170,33 @@ Our experiments subject FL to conditions resembling a hospital network rather th
 
 \subsection{System Architecture and Reproducibility}
 
-The simulation runs in Python on a single workstation, with each client's data held in a separate partition that the server never accesses. Each of the seven clients trains a logistic regression, a multilayer perceptron (MLP), or gradient-boosted trees (XGBoost 3.2.0) on its local patient data. DP-SGD, implemented in custom NumPy (without Opacus), clips per-sample gradients and adds Gaussian noise to the clipped gradients; it is applied only to the logistic-regression pipeline, while the MLP and XGBoost experiments are non-private. In each round, clients send model updates to the server, which aggregates them with one of five rules (FedAvg, FedProx, FedF2, Median, or Krum) and returns the global model. Baseline runs use five rounds; the aggregation and robustness runs use twenty rounds (Table~\ref{tab:byzantine_robustness}).
-
-All primary single-split tables use random seed 42 with stratified 70/15/15 train--validation--test splits (yielding the seed-42 FedAvg AUROC of 0.8784 in Table~\ref{tab:performance}). To assess variability across cohort splits and establish a local-only reference, we additionally evaluated all five aggregation rules, centralized logistic regression, and per-ICU local-only models over five seeds (42, 123, 456, 789, 1000) using a corrected convex L-BFGS-B proximal solver for FedProx ($\mu=0.01$) and exact neighbor count $m=K-f-2$ for Krum: centralized LR achieved $0.8899 \pm 0.0074$, FedAvg $0.8859 \pm 0.0065$, FedProx $0.8859 \pm 0.0066$, FedF2 $0.8850 \pm 0.0067$, Median $0.8739 \pm 0.0141$, Krum $0.8578 \pm 0.0075$, mean local-only $0.8676 \pm 0.0061$, and best single ICU $0.8796 \pm 0.0072$. Notably, FedAvg and Median both outperform the mean local-only ICU model, whereas Krum falls below it.
+The simulation runs in Python using one unified, true multi-round mini-batch SGD trainer (\texttt{src/training/federated.py}) invoked by a single reproducible script (\texttt{experiments/exp\_clean\_rebuild.py}). Every client starts each round $t$ from the current global weights $(\mathbf{w}^t, b^t)$ and executes $E=1$ local epoch of class-weighted (\texttt{balanced}) binary cross-entropy SGD with batch size $B=64$, learning rate $\eta=0.05$, and $\ell_2$ weight decay $10^{-4}$ for $T=10$ communication rounds. Crucially, \emph{both} non-private and DP-SGD runs share this exact optimizer, schedule, and class weighting, removing confounding optimizer gaps. All primary tables report five stratified seeds (42, 123, 456, 789, 1000) with 70/15/15 train--validation--test splits; FedF2 evaluates client F2 strictly on a 20\% local stratified holdout split (never training data). Across five seeds, the mean local-only ICU model reaches $0.8676 \pm 0.0061$ AUROC and the best single ICU reaches $0.8796 \pm 0.0072$. Exploratory MLP and XGBoost (3.2.0) comparisons in Table~\ref{tab:multimodel_comparison} are non-private and use separate architecture scripts.
 
 \subsection{Distributed Patient Cohorts (Care-Unit Modeling)}
 
 Patient cohorts differ considerably across care settings: the ICU of an academic center serves a different population than that of a rural community hospital, which violates the IID assumption underlying most learning algorithms. We use MIMIC-IV~\cite{PhysioNet-mimiciv-3.1,johnson2023mimic} (version 3.1), extracting each adult patient's first ICU stay ($\geq 4$ hours; 65,273 unique \texttt{subject\_id} values, preventing patient-level leakage across splits). The target is in-hospital mortality (\texttt{hospital\_expire\_flag}), with 7,066 deaths (10.83\% prevalence). The extraction schema defines 32 raw variables: demographics (age, gender, emergency admission, Medicare insurance), vital signs from the first 24 hours (HR, SBP, arterial diastolic BP used as an MBP proxy, RR, temperature, SpO$_2$, glucose), laboratory measurements (creatinine, BUN, sodium, potassium, bicarbonate, hemoglobin, WBC, platelet, lactate, bilirubin, INR), and severity scores (SOFA, SAPS II~\cite{legall1993saps2}, Charlson index~\cite{charlson1987new}). Missing values are imputed to zero during extraction. In the cached cohort used by all experiments, five columns (\texttt{platelet\_min}, \texttt{inr\_max}, \texttt{sofa\_score}, \texttt{sapsii\_score}, and \texttt{charlson\_index}) are all-zero placeholders, leaving 27 active predictors. Features are standardized with a global \texttt{StandardScaler} fit on the pooled training partitions (a mild cross-site statistics leakage noted in Section~\ref{sec:limits}).
 
-MIMIC-IV admissions are split into seven ICU care units (MICU, SICU, CCU, etc.), each serving a distinct patient population and thus producing Non-IID local distributions. We use these seven units as the seven federated clients.
+MIMIC-IV admissions are split into seven primary ICU care units (MICU, SICU, MICU/SICU, CVICU, CCU, TSICU, and Neuro SICU). Of the 45,691 training stays (70\% of 65,273), 3,948 belong to secondary or stepdown units and are excluded, leaving 41,743 training stays across the seven clients (mean 5,963 per client; range 931--8,771 on seed 42). Table~\ref{tab:feature_mapping} summarizes feature availability across MIMIC-IV and eICU-CRD.
 
-\textbf{Scope of simulation.} All seven clients originate from one institution (Beth Israel Deaconess Medical Center). This allows controlled study of Non-IID effects and adversaries, but it does not reproduce the differences in EHR software, protocols, and demographics found between real hospitals. The eICU-CRD experiments in Section~\ref{subsec:eicu_validation} use geographically separate hospitals, but they train new models on eICU-CRD rather than testing the MIMIC-IV model; they are therefore a replication, not an external validation. End-to-end evaluation on a real multi-hospital deployment is future work~\cite{nishio2019client}.
+\begin{table}[t]
+\caption{Feature harmonization across MIMIC-IV and eICU-CRD.}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{lc>{\raggedright\arraybackslash}p{4.1cm}}
+\toprule
+\textbf{Stage / Subset} & \textbf{Count} & \textbf{Details} \\
+\midrule
+Raw extraction schema & 32 & Demographics (4), vitals (13), labs (12), scores (3) \\
+Active MIMIC-IV inputs & 27 & Excludes 5 all-zero placeholders (\texttt{platelet\_min}, \texttt{inr\_max}, \texttt{sofa}, \texttt{sapsii}, \texttt{charlson}) \\
+eICU-CRD cohort & 29 & Excludes scores; includes \texttt{albumin\_min}, \texttt{platelet\_min}, \texttt{inr\_max} \\
+Non-constant shared & 25 & Excludes \texttt{gender\_M} (absent in eICU-CRD) and \texttt{insurance\_medicare} (constant 1.0 in eICU-CRD) \\
+\bottomrule
+\end{tabular}
+\label{tab:feature_mapping}
+\end{table}
+
+\textbf{Scope of simulation.} All seven MIMIC-IV clients originate from one institution (Beth Israel Deaconess Medical Center), which allows controlled study of Non-IID effects and adversaries. To assess cross-hospital generalization, Section~\ref{subsec:eicu_validation} performs \emph{both} true frozen zero-shot external validation (applying MIMIC-IV-trained models directly to all 131,517 eICU-CRD admissions across 207 unseen hospitals) and an in-domain seven-hospital federated replication. End-to-end prospective deployment remains future work~\cite{nishio2019client}.
 
 \subsection{Model Architectures}
 
@@ -261,7 +277,7 @@ for every coordinate $j = 1, \ldots, d$, where $d$ is the model dimension. A sin
 
 \subsubsection{Krum Aggregation}
 
-Krum~\cite{blanchard2017machine} selects the update closest to its peers. For each update $i$, let $\mathcal{N}_i$ be the $m$ updates nearest to it, with $m = K_{\text{respond}} - f - 2$ for an assumed bound $f$ on the number of Byzantine clients. The score is $s_i = \sum_{j\in\mathcal{N}_i}\|\Delta\mathbf{w}^t_i-\Delta\mathbf{w}^t_j\|_2^2$ and the server returns $\Delta\mathbf{w}^t_{i^*}$ with $i^*=\arg\min_i s_i$ (Algorithm~\ref{alg:krum}). The formal guarantee requires $2f+2 < K_{\text{respond}}$, i.e., $f \leq 2$ for $K=7$. Our implementation sets $m = K_{\text{respond}}-\lfloor\sqrt{K_{\text{respond}}}\rfloor-1 = 4$ for $K=7$, which corresponds to $f=1$ in this notation; results with two or three malicious clients are therefore empirical.
+Krum~\cite{blanchard2017machine} selects the update closest to its peers. For each update $i$, let $\mathcal{N}_i$ be the $m$ updates nearest to it, with $m = K_{\text{respond}} - f - 2$ for an assumed bound $f$ on the number of Byzantine clients. The score is $s_i = \sum_{j\in\mathcal{N}_i}\|\Delta\mathbf{w}^t_i-\Delta\mathbf{w}^t_j\|_2^2$ (computed over concatenated weights and bias) and the server returns $\Delta\mathbf{w}^t_{i^*}$ with $i^*=\arg\min_i s_i$ (Algorithm~\ref{alg:krum}). For $K=7$, the maximum tolerated bound is $f_{\max} = \lfloor(K-3)/2\rfloor = 2$, so our implementation uses exact neighbor count $m = 7 - 2 - 2 = 3$. Results with three malicious clients are empirical.
 
 \begin{algorithm}[t]
 \caption{Krum selection}
@@ -278,50 +294,47 @@ Krum~\cite{blanchard2017machine} selects the update closest to its peers. For ea
 \subsection{Differential Privacy}
 \label{sec:dp}
 
-We apply DP-SGD~\cite{abadi2016deep} at each client for the logistic-regression model, using the Gaussian mechanism~\cite{dwork2014algorithmic} inside the local optimizer rather than perturbing weights after training. For each local mini-batch (size 32), the client (1) computes per-sample gradients, (2) clips each to $\ell_2$ norm $C=1.0$, (3) sums the clipped gradients and adds Gaussian noise $\mathcal{N}(0,\sigma^2C^2\mathbf{I})$ with noise multiplier $\sigma\approx 4.80$, and (4) divides by the batch size before the gradient step. Clipping bounds each sample's influence independently of the number of parameters, which is why this design replaced our earlier output-perturbation prototype, whose noise scaled poorly with model dimensionality.
+We apply DP-SGD~\cite{abadi2016deep} inside the exact same unified class-weighted mini-batch SGD loop ($B=64$, $E=1$, $T=10$, $\eta=0.05$, $\ell_2=10^{-4}$). For each mini-batch, per-sample gradients are clipped to $\ell_2$ norm $C=1.0$, summed, perturbed with Gaussian noise $\mathcal{N}(0,\sigma^2C^2\mathbf{I})$, and divided by the batch size.
 
-Privacy loss is tracked per client across local steps and rounds. With batch size $B=32$, about $n_k \approx 5{,}967$ training samples per client (subsampling rate $q = B/n_k \approx 0.00536$), clipping norm $C=1.0$, noise multiplier $\sigma \approx 4.80$ (calibrated via $\sigma = C\sqrt{2\ln(1/\delta)}/\epsilon_{\text{cfg}}$ with $\epsilon_{\text{cfg}}=1.0$ and $\delta=10^{-5}$), $T=5$ rounds, and $E=1$ local epoch ($935$ total steps per client), Poisson-subsampled R\'enyi Differential Privacy (RDP) accounting yields an upper bound of $\epsilon \approx 0.22$ at $\delta=10^{-5}$ (optimal order $\alpha=64$), tighter than the $\epsilon=4.36$ figure logged in earlier experiment summaries under a looser accounting configuration. For transparency with existing table/figure labels, we retain the label $\epsilon=4.36$ where referencing those archived runs while noting that the actual mechanism parameters correspond to a stronger RDP bound. This is example-level DP with respect to each client's released model updates; it does \emph{not} cover Platt scaling, threshold selection, or the global \texttt{StandardScaler}, and it is applied only to logistic regression with FedAvg (MLP and XGBoost are non-private). Platt scaling is monotone and leaves AUROC unchanged.
+Privacy loss is reported per client using R\'enyi Differential Privacy (RDP) accounting~\cite{abadi2016deep} approximated under Poisson subsampling ($\delta=10^{-5}$; note that local training uses shuffled mini-batch epochs rather than true Poisson sampling). Because the smallest client (Neuro SICU, $n=931$) has the highest subsampling rate ($q=64/931 \approx 0.0687$, $150$ steps), we report \emph{worst-case client} budgets alongside mean-size budgets ($n=5{,}963$): $\sigma=4.80 \Rightarrow \epsilon=0.90$ (mean client $0.34$); $\sigma=1.26 \Rightarrow \epsilon=4.87$ ($1.69$); $\sigma=0.78 \Rightarrow \epsilon=12.75$ ($4.99$); $\sigma=0.55 \Rightarrow \epsilon=28.19$ ($14.20$). The guarantee covers released client updates; it does \emph{not} cover Platt scaling, threshold selection, or the global \texttt{StandardScaler}.
 
 \section{Results and Evaluation}
 \label{sec:results}
 
-\begin{figure*}[t]
-\centerline{\includegraphics[width=0.76\textwidth]{figures/figure2_scalability.pdf}}
-\caption{System scalability and network robustness in simulation. \textit{Left:} AUROC (blue, left axis) stays above 0.88 as the number of clients increases from 7 to 28, while throughput (orange, right axis) drops because of straggling under synchronous aggregation. \textit{Right:} AUROC under 10--30\% random client dropout; throughput rises with the dropout rate because fewer clients respond per round.}
-\label{fig:comprehensive}
-\end{figure*}
+\begin{figure}[t]
+\centerline{\includegraphics[width=0.95\columnwidth]{figures/fig_convergence.pdf}}
+\caption{True multi-round federated convergence over $T=10$ communication rounds (5-seed mean validation AUROC). Every client initializes each round from the current global model $(\mathbf{w}^t, b^t)$ and executes one class-weighted SGD epoch ($B=64$, $\eta=0.05$).}
+\label{fig:convergence}
+\end{figure}
 
 We use two clinical databases. MIMIC-IV is used for model development, Byzantine-robustness testing, and internal validation; eICU-CRD is used for a federated replication on an independent multi-center database. In a clinical setting, overlooking a high-risk patient is costly: a false positive leads to additional monitoring or testing, whereas a false negative may mean that a deteriorating patient receives no escalation of care. We therefore report recall and precision at explicit operating points in addition to AUROC~\cite{saito2015precision}.
 
 \subsection{Clinical Baseline vs.\ Federated Optimization}
 \label{sec:baseline}
 
-As a baseline, we trained class-weighted logistic regression on the pooled MIMIC-IV data (65,273 unique patients, 27 active variables). With the threshold chosen on the validation set ($\tau=0.39$), it reaches 85.2\% recall and 30.2\% precision; we treat this as the clinical reference operating point. Federated FedAvg with seven care-unit clients and no differential privacy reaches AUROC 0.8784 on seed 42 (5-seed mean: $0.8859 \pm 0.0065$). Because of class weighting, its raw outputs are shifted upward relative to the 10.8\% mortality prevalence (mean predicted probability 0.342, median 0.259, ECE 0.2336; Fig.~\ref{fig:calibration_and_pr}, left). In the archived uncalibrated run of Table~\ref{tab:performance}, evaluating at $\tau=0.05$ yielded 86.3\% recall and 23.9\% precision.
+As a baseline, we trained class-weighted logistic regression on the pooled MIMIC-IV data (65,273 unique patients, 27 active predictors) and applied Platt scaling identically to \emph{both} centralized and federated models. Over five seeds (Table~\ref{tab:performance}), centralized LR reaches $0.8899 \pm 0.0074$ AUROC and FedAvg reaches $0.8826 \pm 0.0077$ (gap $0.0073$, within one seed SD), while the mean local-only ICU model reaches $0.8676 \pm 0.0061$. Fig.~\ref{fig:convergence} confirms smooth multi-round convergence across all ten rounds.
 
-\textbf{Matched-sensitivity comparison.} At about 85\% sensitivity, the centralized model has 30.2\% precision and the federated model 23.9\% (Table~\ref{tab:performance}). This precision gap, i.e., more false alarms per true detection, is a more informative cost of federation than the 1.52\% relative AUROC difference (0.8784 versus 0.8920).
+\textbf{Fair calibrated threshold comparison.} Once \emph{both} models are Platt-calibrated, recall at $\tau=0.39$ differs by only one percentage point: $46.1\% \pm 1.3\%$ (centralized) vs.\ $45.1\% \pm 1.5\%$ (FedAvg), with precision $69.9\% \pm 1.7\%$ vs.\ $70.3\% \pm 2.4\%$. At matched $\approx 85\%$ sensitivity (thresholds tuned on validation data), centralized precision is $29.8\%$ vs.\ $27.3\%$ for FedAvg. Thus, proper calibration on both sides largely eliminates the apparent threshold-transfer penalty.
 
-\textbf{Calibrated, fixed threshold.} Applying Platt scaling to the federated outputs and keeping the centralized threshold $\tau=0.39$ gives AUROC 0.8784 (unchanged, since Platt scaling is monotone), recall 43.5\%, and precision 69.8\%. Calibration fixes the probabilities (ECE 0.0095) but $\tau=0.39$ is then a different operating point; sensitivity depends on threshold selection, and a threshold transferred from a centralized model should not be assumed to preserve sensitivity. Calibrated metrics are used for the comparisons in this paper unless noted. In our runs, validation performance plateaued after about five rounds (curves not shown). In the simulation, only model updates are exchanged between clients and the server.
-
-\textbf{Statistical note.} Across five stratified seeds (42, 123, 456, 789, 1000), centralized LR achieved $0.8899 \pm 0.0074$ AUROC and FedAvg achieved $0.8859 \pm 0.0065$ (a gap of 0.0040, well within one seed SD), while the mean local-only ICU model reached $0.8676 \pm 0.0061$. The remaining single-split tables (Tables~\ref{tab:byzantine_robustness} and~\ref{tab:multimodel_comparison}) use seed 42 without DeLong~\cite{delong1988comparing} or bootstrap tests, so AUROC differences smaller than about 0.01 (such as FedAvg 0.8784 versus FedF2 0.8781) should be treated as indistinguishable.
-
-\textbf{FedProx (diagnosed and fixed).} Our original implementation used a single-epoch \texttt{SGDClassifier} pass with \texttt{learning\_rate='optimal'}, which did not solve the proximal objective and produced unstable clean AUROCs across runs (0.8591 in Table~\ref{tab:performance}, 0.8174 in the prior ablation, and 0.7721 in Table~\ref{tab:byzantine_robustness}). Replacing it with an exact convex L-BFGS-B proximal logistic-regression solver at $\mu=0.01$ resolves the instability completely: FedProx matches FedAvg in both the 5-seed benchmark ($0.8859 \pm 0.0066$ vs.\ $0.8859 \pm 0.0065$) and the updated Table~\ref{tab:clinical_aggregation} ablation (AUROC 0.8785, AUPRC 0.6045, ECE 0.0082). Table~\ref{tab:performance} and Table~\ref{tab:byzantine_robustness} retain the archived single-epoch runs for reproducibility with the original CSV logs; they should be read as reflecting that earlier configuration.
+\textbf{FedProx and Krum.} With the unified SGD trainer, FedProx ($\mu=0.1$) matches FedAvg ($0.8823 \pm 0.0078$ AUROC, $0.6162 \pm 0.0176$ AUPRC). Krum ($m=3$) reaches $0.8637 \pm 0.0099$ AUROC, slightly below the mean local-only ICU model ($0.8676$), reflecting the cost of selecting a single client update.
 
 \begin{table*}[t]
-\caption{Unified five-seed benchmark on MIMIC-IV (5 rounds, 7 ICU clients, seeds 42, 123, 456, 789, 1000). Federated rows use Platt-calibrated outputs with the fixed centralized threshold $\tau=0.39$ (showing the threshold-transfer sensitivity drop). DP-SGD uses $\sigma=4.80$, $C=1.0$, $\delta=10^{-5}$ (RDP $\epsilon \approx 0.22$). Values are mean $\pm$ SD.}
+\caption{Unified five-seed benchmark on MIMIC-IV (true 10-round SGD, $E=1$, $B=64$, $\eta=0.05$, balanced class weighting, 7 ICU clients). \emph{Every} row—including centralized LR—is Platt-calibrated on validation data before computing thresholds. DP-SGD uses $\sigma=4.80$, $C=1.0$, $\delta=10^{-5}$ (worst-case client $n=931$: $\epsilon=0.90$; mean client $n=5{,}963$: $\epsilon=0.34$). Values are mean $\pm$ SD.}
 \centering
 \small
-\begin{tabular}{lcccc}
+\begin{tabular}{lccccc}
 \toprule
-\textbf{Configuration} & \textbf{AUROC} & \textbf{AUPRC} & \textbf{Recall ($\tau{=}0.39$)} & \textbf{Precision ($\tau{=}0.39$)} \\
+\textbf{Configuration} & \textbf{AUROC} & \textbf{AUPRC} & \textbf{Rec ($\tau{=}0.39$)} & \textbf{Prec ($\tau{=}0.39$)} & \textbf{Prec (@85\% Rec)} \\
 \midrule
-Centralized LR & $0.8899 \pm 0.0074$ & $0.6283 \pm 0.0170$ & $84.7\% \pm 1.8\%$ & $30.1\% \pm 0.6\%$ \\
-FedAvg (Platt) & $0.8859 \pm 0.0065$ & $0.6198 \pm 0.0163$ & $45.3\% \pm 1.3\%$ & $70.3\% \pm 2.3\%$ \\
-FedProx ($\mu=0.01$, fixed, Platt) & $0.8859 \pm 0.0066$ & $0.6226 \pm 0.0163$ & $45.5\% \pm 1.2\%$ & $70.2\% \pm 2.0\%$ \\
-FedF2 ($\gamma=0.5$, Platt) & $0.8850 \pm 0.0067$ & $0.6175 \pm 0.0163$ & $45.3\% \pm 1.2\%$ & $70.5\% \pm 2.0\%$ \\
-Median (Platt) & $0.8739 \pm 0.0141$ & $0.6029 \pm 0.0219$ & $44.1\% \pm 1.7\%$ & $69.9\% \pm 1.9\%$ \\
-Krum (exact, Platt) & $0.8578 \pm 0.0075$ & $0.5880 \pm 0.0180$ & $42.7\% \pm 1.2\%$ & $72.4\% \pm 1.4\%$ \\
+Centralized LR (Platt) & $0.8899 \pm 0.0074$ & $0.6283 \pm 0.0170$ & $46.1\% \pm 1.3\%$ & $69.9\% \pm 1.7\%$ & $29.8\%$ \\
+FedAvg (Platt) & $0.8826 \pm 0.0077$ & $0.6183 \pm 0.0176$ & $45.1\% \pm 1.5\%$ & $70.3\% \pm 2.4\%$ & $27.3\%$ \\
+FedProx ($\mu=0.1$, Platt) & $0.8823 \pm 0.0078$ & $0.6162 \pm 0.0176$ & $45.0\% \pm 1.5\%$ & $70.0\% \pm 2.3\%$ & $27.5\%$ \\
+FedF2 ($\gamma=0.5$, Platt) & $0.8818 \pm 0.0083$ & $0.6177 \pm 0.0175$ & $45.4\% \pm 1.4\%$ & $70.4\% \pm 2.0\%$ & $27.4\%$ \\
+Median (Platt) & $0.8790 \pm 0.0068$ & $0.6102 \pm 0.0151$ & $44.4\% \pm 1.4\%$ & $69.8\% \pm 1.9\%$ & $26.7\%$ \\
+Krum ($m=3$, Platt) & $0.8637 \pm 0.0099$ & $0.5790 \pm 0.0185$ & $41.8\% \pm 2.2\%$ & $69.0\% \pm 1.4\%$ & $23.9\%$ \\
 \midrule
-FedAvg + DP-SGD ($\epsilon\approx 0.22$, Platt) & $0.8475 \pm 0.0051$ & $0.5242 \pm 0.0190$ & $36.5\% \pm 1.1\%$ & $63.8\% \pm 2.9\%$ \\
+FedAvg + Clip-Only ($C=1.0$) & $0.8686 \pm 0.0093$ & $0.6025 \pm 0.0164$ & $43.4\% \pm 1.5\%$ & $74.7\% \pm 1.9\%$ & $24.6\%$ \\
+FedAvg + DP-SGD ($\sigma=4.80$) & $0.8692 \pm 0.0065$ & $0.5972 \pm 0.0164$ & $42.8\% \pm 0.8\%$ & $73.8\% \pm 1.8\%$ & $24.5\%$ \\
 \bottomrule
 \end{tabular}
 \label{tab:performance}
@@ -335,32 +348,30 @@ We compare FedF2 with FedAvg and FedProx under clean and poisoned conditions. Th
 \text{ECE} = \sum_{b=1}^{B} \frac{|B_b|}{N} \left| \text{acc}(B_b) - \text{conf}(B_b) \right|.
 \end{equation}
 
-Table~\ref{tab:clinical_aggregation} presents the ablation under clean conditions and with one degenerate client. The degenerate client is simulated by corrupting the labels of the second-largest unit, Cardiac Vascular ICU ($n=8{,}118$), so that 99.9\% are positive; this mimics a node that fails to train and labels every patient as deceased, which gives perfect recall and no precision.
+Table~\ref{tab:clinical_aggregation} presents the ablation under clean conditions and with one degenerate client (CVICU, $n=8{,}068$ of $41{,}743$ training stays, $19.3\%$ weight share) whose labels are corrupted so 99.9\% are positive.
 
 \begin{table*}[t]
-\caption{Ablation and calibration evaluation of FedF2 versus other strategies on MIMIC-IV under clean and poisoned (one degenerate ICU client) scenarios (seed 42). ECE uses 10 bins; $F_2$ is evaluated at $\tau_{\text{ref}}=0.39$ for calibrated models and 0.05 for uncalibrated models. All five-seed comparisons appear in Table~\ref{tab:performance}.}
+\caption{Ablation and calibration evaluation of FedF2 versus other strategies on MIMIC-IV under clean and poisoned (one degenerate CVICU client, $19.3\%$ share) scenarios (seed 42, true 10-round SGD). ECE uses 10 bins; $F_2$ is evaluated at $\tau=0.39$ (Platt-scaled) or $\tau=0.50$ (raw).}
 \centering
 \small
 \begin{tabular}{lcccccc}
 \toprule
 \textbf{Scenario} & \textbf{Aggregation} & \textbf{Platt} & \textbf{AUROC} & \textbf{AUPRC} & \textbf{ECE} & \textbf{$F_2$} \\
 \midrule
-\textbf{Clean} & FedAvg (raw) & No & 0.8784 & 0.6022 & 0.2336 & 0.3927 \\
- & FedAvg + Platt & Yes & 0.8784 & 0.6022 & 0.0095 & 0.4695 \\
- & FedProx + Platt ($\mu = 0.01$, fixed) & Yes & 0.8785 & 0.6045 & 0.0082 & 0.4728 \\
- & FedF2 + Platt ($\gamma = 0.5$) & Yes & 0.8781 & 0.5999 & 0.0093 & 0.4686 \\
+\textbf{Clean} & FedAvg (raw) & No & 0.8740 & 0.5953 & 0.2374 & 0.6144 \\
+ & FedAvg + Platt & Yes & 0.8740 & 0.5953 & 0.0072 & 0.4665 \\
+ & FedProx + Platt ($\mu = 0.1$) & Yes & 0.8737 & 0.5932 & 0.0088 & 0.4658 \\
+ & FedF2 + Platt ($\gamma = 0.5$) & Yes & 0.8745 & 0.5978 & 0.0078 & 0.4714 \\
 \midrule
-\textbf{Poisoned} & FedAvg (raw) & No & 0.7989 & 0.4497 & 0.7031 & 0.3778 \\
-(1 degenerate ICU) & FedAvg + Platt & Yes & 0.7989 & 0.4497 & 0.0068 & 0.3195 \\
- & FedF2 + Platt ($\gamma = 0.5$) & Yes & 0.7952 & 0.4424 & 0.0089 & 0.3126 \\
+\textbf{Poisoned} & FedAvg (raw) & No & 0.7704 & 0.3867 & 0.2914 & 0.4722 \\
+(1 degenerate CVICU) & FedAvg + Platt & Yes & 0.7704 & 0.3867 & 0.0136 & 0.2593 \\
+ & FedF2 + Platt ($\gamma = 0.5$) & Yes & 0.7696 & 0.3695 & 0.0160 & 0.2430 \\
 \bottomrule
 \end{tabular}
 \label{tab:clinical_aggregation}
 \end{table*}
 
-Without poisoning, FedAvg is badly miscalibrated (ECE 0.2336), and Platt scaling corrects this (ECE 0.0095; Fig.~\ref{fig:calibration_and_pr}, left). Calibrated FedAvg, FedProx, and FedF2 are indistinguishable in AUROC (0.8784, 0.8785, and 0.8781, well below the seed standard deviation of 0.0065) and in the precision--recall analysis.
-
-With one degenerate client, uncalibrated FedAvg has ECE 0.7205. Platt scaling restores ECE (0.0081), but AUROC remains at 0.7984 (AUPRC 0.4448), 0.080 below the clean value. FedF2 does not help: its AUROC is 0.7947. This follows from Eq.~\eqref{eq:fedf2}: the degenerate client's weight cannot fall below $0.5\,n_k/n \approx 6.2\%$, and with the F2 values above it stays close to its FedAvg share of $n_k/n\approx 12.4\%$; if the client's validation labels are corrupted as well, its F2 rises and its weight increases. We therefore regard FedF2 as a negative result: no measurable benefit in clean conditions and no protection against poisoning. For poisoning of more than one client, Median and Krum perform far better (Section~\ref{sec:byzantine_robustness})~\cite{blanchard2017machine,yin2018byzantine}.
+With one degenerate client, uncalibrated FedAvg has ECE 0.2914; Platt scaling reduces ECE to 0.0136, while AUROC drops to 0.7704 (AUPRC 0.3867, $F_2$ 0.2593). FedF2 offers no protection (AUROC 0.7696, AUPRC 0.3695, ECE 0.0160, $F_2$ 0.2430). Because $\alpha_k^t \geq (1-\gamma)n_k/n$, the degenerate client retains at least $9.7\%$ weight under $\gamma=0.5$ even with clean validation labels, confirming FedF2 as a negative result.
 
 \begin{figure*}[t]
 \centerline{
@@ -368,7 +379,7 @@ With one degenerate client, uncalibrated FedAvg has ECE 0.7205. Platt scaling re
   \hfill
   \includegraphics[width=0.48\textwidth]{figures/precision_recall_curves.pdf}
 }
-\caption{Calibration and precision--recall analysis (updated with the fixed convex FedProx solver). Left: uncalibrated FedAvg is severely over-confident/shifted high (ECE = 0.234); Platt scaling brings ECE below 0.01 for all aggregation methods. Right: all calibrated methods show nearly identical precision--recall behavior (AUPRC $\approx 0.600$--$0.605$) in clean settings.}
+\caption{Calibration and precision--recall analysis (seed 42, true 10-round SGD). Left: uncalibrated FedAvg is shifted high (ECE = 0.237); Platt scaling brings ECE below 0.01 for all calibrated methods. Right: calibrated methods show nearly identical precision--recall behavior (AUPRC $\approx 0.593$--$0.598$) in clean settings.}
 \label{fig:calibration_and_pr}
 \end{figure*}
 
@@ -378,7 +389,7 @@ With one degenerate client, uncalibrated FedAvg has ECE 0.7205. Platt scaling re
 Feature interactions in ICU data may exceed what logistic regression captures, so we also evaluate an MLP and XGBoost (Section~\ref{sec:method}). Gradient boosting is a natural candidate because tree ensembles often outperform neural networks on tabular data~\cite{grinsztajn2022tree}. The XGBoost model is trained locally by each client, and predictions are combined by soft voting. This is an ensemble of locally trained models, not federated parameter aggregation, and it is non-private (see below).
 
 \begin{table*}[t]
-\caption{Multi-model federated comparison on MIMIC-IV (7 ICU clients). Logistic regression (31 parameters) is the linear baseline; the MLP has 4,161 parameters; XGBoost is a 200-tree ensemble combined by soft voting. Thresholds are selected for recall on validation data independently per model. In this multi-architecture run, centralized LR achieved 0.8914 (federated 0.8782) versus 0.8920 (federated 0.8784) in the primary benchmark of Table~\ref{tab:performance}.}
+\caption{Multi-model exploratory comparison on MIMIC-IV (7 ICU clients, seed 42, separate architecture scripts). Logistic regression (31 inputs), MLP (4,161 parameters), and XGBoost (200 trees, soft voting) are evaluated with independent validation-tuned recall thresholds; unified five-seed logistic regression results appear in Table~\ref{tab:performance} (centralized $0.8899$, FedAvg $0.8826$).}
 \centering
 \small
 \begin{tabular}{lcccccc}
@@ -404,7 +415,7 @@ Table~\ref{tab:multimodel_comparison} shows the centralized AUROC ranking XGBoos
 
 \begin{figure*}[t]
 \centerline{\includegraphics[width=0.78\textwidth]{figures/robustness_comprehensive_comparison.pdf}}
-\caption{Five-seed Byzantine robustness evaluation with the fixed convex FedProx solver and exact Krum ($m=K-f-2$). \textit{Left:} mean $\pm$ SD test AUROC across clean and adversarial scenarios (LF: label-flip, SF: sign-flip, Ad: adaptive). \textit{Right:} mean relative AUROC loss across the seven attack scenarios.}
+\caption{Five-seed Byzantine robustness evaluation (true 10-round unified SGD, exact Krum $m=3$). \textit{Left:} mean $\pm$ SD test AUROC across clean and adversarial scenarios (LF: label-flip, SF: sign-flip, Ad: adaptive). \textit{Right:} mean relative AUROC loss across the seven attack scenarios.}
 \label{fig:byzantine_robustness}
 \end{figure*}
 
@@ -415,7 +426,7 @@ Byzantine-robust aggregation rules have sound theoretical motivation~\cite{blanc
 
 \subsubsection{Attack Scenarios and Baselines}
 
-We evaluate five aggregation rules across eight scenarios: (i) a \textit{clean baseline}; (ii) \textit{label-flip attacks} (1, 2, or 3 poisoned clients) in which compromised clients invert all local labels; (iii) \textit{sign-flip attacks} (1 or 2 clients) with oversampling of the positive class; and (iv) \textit{adaptive attacks} (1 or 2 clients) that combine sign flipping, label flipping, and positive-class oversampling. The rules are: \textit{FedAvg} (sample-size-weighted), \textit{FedProx} ($\mu=0.01$), \textit{Median}, \textit{Krum}, and \textit{FedF2} ($\gamma=0.5$). To study convergence and resilience, we train for 20 rounds (versus 5 in Table~\ref{tab:performance}) without Platt scaling. The attacks are not tailored to Median or Krum, so they do not constitute a worst-case adversary.
+We evaluate five aggregation rules across eight scenarios: (i) a \textit{clean baseline}; (ii) \textit{label-flip attacks} (1, 2, or 3 poisoned clients) in which compromised clients invert all local labels; (iii) \textit{sign-flip attacks} (1 or 2 clients) with oversampling of the positive class; and (iv) \textit{adaptive attacks} (1 or 2 clients) that combine sign flipping, label flipping, and positive-class oversampling. The rules are \textit{FedAvg}, \textit{FedProx} ($\mu=0.1$), \textit{Median}, \textit{Krum} ($m=3$), and \textit{FedF2} ($\gamma=0.5$), evaluated over ten rounds with Platt calibration across five seeds. Because Krum selects a single honest update closest to consensus each round, its clean AUROC ($0.8637 \pm 0.0099$) reflects that client's performance, and under attack shifted pairwise distances can move selection to a slightly stronger honest unit (e.g., mean loss $-0.2\%$).
 
 \begin{figure*}[!ht]
 \centerline{
@@ -428,48 +439,48 @@ We evaluate five aggregation rules across eight scenarios: (i) a \textit{clean b
 \subsubsection{Results and Key Findings}
 
 \begin{table*}[t]
-\caption{Five-seed Byzantine robustness on MIMIC-IV (5 rounds, 7 ICU clients, Platt-calibrated outputs, fixed convex FedProx solver, exact Krum; seeds 42, 123, 456, 789, 1000). Entries are mean $\pm$ SD test AUROC. Paired $t$-test comparing Median vs.\ FedAvg under 3-client label-flip: $t=2.68$, $p=0.055$.}
+\caption{Five-seed Byzantine robustness on MIMIC-IV (true 10-round SGD, $E=1$, $B=64$, $\eta=0.05$, balanced class weighting, 7 ICU clients, Platt-calibrated outputs, Krum $m=3$). Entries are mean $\pm$ SD test AUROC.}
 \centering
 \small
 \begin{tabular}{lccccc}
 \toprule
-\textbf{Scenario} & \textbf{FedAvg} & \textbf{FedProx ($\mu=0.01$)} & \textbf{FedF2 ($\gamma=0.5$)} & \textbf{Median} & \textbf{Krum} \\
+\textbf{Scenario} & \textbf{FedAvg} & \textbf{FedProx ($\mu=0.1$)} & \textbf{FedF2 ($\gamma=0.5$)} & \textbf{Median} & \textbf{Krum ($m=3$)} \\
 \midrule
-Clean (0 malicious) & $0.8859 \pm 0.0065$ & $0.8859 \pm 0.0066$ & $0.8850 \pm 0.0067$ & $0.8739 \pm 0.0141$ & $0.8578 \pm 0.0075$ \\
+Clean (0 malicious) & $0.8826 \pm 0.0077$ & $0.8823 \pm 0.0078$ & $0.8818 \pm 0.0083$ & $0.8790 \pm 0.0068$ & $0.8637 \pm 0.0099$ \\
 \midrule
-Label-flip (1/7) & $0.8716 \pm 0.0223$ & $0.8717 \pm 0.0222$ & $0.8717 \pm 0.0218$ & $0.8786 \pm 0.0109$ & $0.8687 \pm 0.0141$ \\
-Label-flip (2/7) & $0.8332 \pm 0.0329$ & $0.8349 \pm 0.0304$ & $0.8303 \pm 0.0297$ & $0.8704 \pm 0.0077$ & $0.8679 \pm 0.0134$ \\
-Label-flip (3/7) & $0.7479 \pm 0.0902$ & $0.7435 \pm 0.1019$ & $0.6287 \pm 0.0803$ & $0.8576 \pm 0.0198$ & $0.8675 \pm 0.0132$ \\
+Label-flip (1/7) & $0.8638 \pm 0.0282$ & $0.8647 \pm 0.0269$ & $0.8530 \pm 0.0395$ & $0.8743 \pm 0.0109$ & $0.8635 \pm 0.0097$ \\
+Label-flip (2/7) & $0.8065 \pm 0.0454$ & $0.8106 \pm 0.0425$ & $0.7621 \pm 0.0655$ & $0.8734 \pm 0.0075$ & $0.8660 \pm 0.0050$ \\
+Label-flip (3/7) & $0.7245 \pm 0.1266$ & $0.7210 \pm 0.1250$ & $0.6729 \pm 0.0852$ & $0.8656 \pm 0.0047$ & $0.8688 \pm 0.0101$ \\
 \midrule
-Sign-flip (1/7) & $0.8823 \pm 0.0111$ & $0.8821 \pm 0.0122$ & $0.8817 \pm 0.0111$ & $0.8810 \pm 0.0085$ & $0.8723 \pm 0.0125$ \\
-Sign-flip (2/7) & $0.8762 \pm 0.0081$ & $0.8778 \pm 0.0098$ & $0.8720 \pm 0.0122$ & $0.8734 \pm 0.0138$ & $0.8679 \pm 0.0134$ \\
+Sign-flip (1/7) & $0.8776 \pm 0.0142$ & $0.8773 \pm 0.0145$ & $0.8748 \pm 0.0174$ & $0.8741 \pm 0.0106$ & $0.8635 \pm 0.0097$ \\
+Sign-flip (2/7) & $0.8718 \pm 0.0120$ & $0.8711 \pm 0.0124$ & $0.8667 \pm 0.0124$ & $0.8738 \pm 0.0066$ & $0.8667 \pm 0.0050$ \\
 \midrule
-Adaptive (1/7) & $0.8727 \pm 0.0220$ & $0.8723 \pm 0.0226$ & $0.8726 \pm 0.0218$ & $0.8789 \pm 0.0111$ & $0.8687 \pm 0.0141$ \\
-Adaptive (2/7) & $0.8485 \pm 0.0252$ & $0.8478 \pm 0.0256$ & $0.8478 \pm 0.0233$ & $0.8702 \pm 0.0055$ & $0.8679 \pm 0.0134$ \\
+Adaptive (1/7) & $0.8623 \pm 0.0309$ & $0.8632 \pm 0.0293$ & $0.8544 \pm 0.0388$ & $0.8746 \pm 0.0106$ & $0.8635 \pm 0.0097$ \\
+Adaptive (2/7) & $0.8183 \pm 0.0431$ & $0.8202 \pm 0.0410$ & $0.7882 \pm 0.0582$ & $0.8733 \pm 0.0074$ & $0.8660 \pm 0.0050$ \\
 \midrule
-\textbf{Mean loss (7 attacks)} & \textbf{4.3\%} & \textbf{4.4\%} & \textbf{6.3\%} & \textbf{0.1\%} & \textbf{$-$1.3\%} \\
+\textbf{Mean loss (7 attacks)} & \textbf{5.7\%} & \textbf{5.6\%} & \textbf{8.1\%} & \textbf{0.7\%} & \textbf{$-$0.2\%} \\
 \bottomrule
 \end{tabular}
 \label{tab:byzantine_robustness}
 \end{table*}
 
-\textbf{Median and Krum are the most robust} (Table~\ref{tab:byzantine_robustness}, Fig.~\ref{fig:byzantine_robustness}). With the fixed convex solver, \textbf{FedProx} now behaves identically to \textbf{FedAvg} in every scenario (clean: $0.8859 \pm 0.0066$ vs.\ $0.8859 \pm 0.0065$; three-client label-flip: $0.7435 \pm 0.1019$ vs.\ $0.7479 \pm 0.0902$). Under three label-flip clients, Krum retains $0.8675 \pm 0.0132$ AUROC and Median retains $0.8576 \pm 0.0198$ (paired $t$-test Median vs.\ FedAvg: $t=2.68$, $p=0.055$), while \textbf{FedF2} degrades most severely ($0.6287 \pm 0.0803$) because poisoned clients corrupt their local validation F2 scores. Note that Krum's clean AUROC ($0.8578 \pm 0.0075$) lies below the mean local-only ICU model ($0.8676 \pm 0.0061$), reflecting the cost of selecting a single client update.
+\textbf{Median and Krum are the most robust} (Table~\ref{tab:byzantine_robustness}, Fig.~\ref{fig:byzantine_robustness}). FedProx ($\mu=0.1$) matches FedAvg closely in every scenario. Under three label-flip clients, Krum ($m=3$) retains $0.8688 \pm 0.0101$ and Median retains $0.8656 \pm 0.0047$, while FedAvg ($0.7245 \pm 0.1266$), FedProx ($0.7210 \pm 0.1250$), and FedF2 ($0.6729 \pm 0.0852$) degrade sharply.
 
-\textbf{Joint DP-SGD and Byzantine-robust aggregation.} Table~\ref{tab:joint_dp_byzantine} tests combining per-sample DP-SGD ($\sigma=4.80$, $C=1.0$, $\delta=10^{-5}$; RDP $\epsilon\approx 0.22$) directly with Median and Krum across three seeds. In clean conditions, DP noise reverses the ordering relative to non-private FL: FedAvg ($0.8467$) outperforms Krum ($0.8180$) and Median ($0.8045$) because coordinate-wise medians and distance-based peer selection are more sensitive to gradient noise. Under label-flip attacks with DP enabled, Krum retains the highest AUROC (LF-1: $0.8180$, LF-2: $0.7252$, LF-3: $0.6566$), followed by Median and FedAvg, yet even Krum drops sharply compared to its non-private resilience ($0.8675 \rightarrow 0.6566$ at LF-3). This quantifies a genuine privacy--robustness tension.
+\textbf{Joint DP-SGD and Byzantine-robust aggregation.} Table~\ref{tab:joint_dp_byzantine} combines per-sample DP-SGD ($\sigma=4.80$, $C=1.0$, $\delta=10^{-5}$; worst-case client $n=931$: $\epsilon=0.90$) with Median and Krum inside the identical unified 10-round SGD loop. In clean conditions, FedAvg ($0.8662$) leads Median ($0.8490$) and Krum ($0.7972$). Under three label-flip clients with DP enabled, Krum retains $0.8036 \pm 0.0229$, Median $0.7033 \pm 0.0307$, and FedAvg drops to $0.6047 \pm 0.0668$.
 
 \begin{table}[t]
-\caption{Joint DP-SGD + Byzantine-robust aggregation on MIMIC-IV (3 seeds: 42, 123, 456; 5 rounds, Platt-calibrated test AUROC, mean $\pm$ SD).}
+\caption{Joint DP-SGD + Byzantine-robust aggregation (true 10-round unified SGD, $\sigma=4.80$, worst-case $\epsilon=0.90$, 3 seeds, mean $\pm$ SD test AUROC).}
 \centering
 \footnotesize
 \setlength{\tabcolsep}{3.5pt}
 \begin{tabular}{lccc}
 \toprule
-\textbf{Scenario (with DP)} & \textbf{FedAvg} & \textbf{Median} & \textbf{Krum} \\
+\textbf{Scenario (with DP)} & \textbf{FedAvg} & \textbf{Median} & \textbf{Krum ($m=3$)} \\
 \midrule
-Clean (0 malicious) & $0.8467 \pm 0.0068$ & $0.8045 \pm 0.0074$ & $0.8180 \pm 0.0167$ \\
-Label-flip (1/7) & $0.6967 \pm 0.0531$ & $0.7479 \pm 0.0863$ & $0.8180 \pm 0.0167$ \\
-Label-flip (2/7) & $0.6065 \pm 0.0515$ & $0.7081 \pm 0.0832$ & $0.7252 \pm 0.0974$ \\
-Label-flip (3/7) & $0.5786 \pm 0.0532$ & $0.6183 \pm 0.0330$ & $0.6566 \pm 0.0070$ \\
+Clean (0 malicious) & $0.8662 \pm 0.0048$ & $0.8490 \pm 0.0053$ & $0.7972 \pm 0.0515$ \\
+Label-flip (1/7) & $0.7402 \pm 0.0138$ & $0.8219 \pm 0.0322$ & $0.7972 \pm 0.0515$ \\
+Label-flip (2/7) & $0.6531 \pm 0.0673$ & $0.7973 \pm 0.0438$ & $0.8135 \pm 0.0420$ \\
+Label-flip (3/7) & $0.6047 \pm 0.0668$ & $0.7033 \pm 0.0307$ & $0.8036 \pm 0.0229$ \\
 \bottomrule
 \end{tabular}
 \label{tab:joint_dp_byzantine}
@@ -490,11 +501,11 @@ Table~\ref{tab:deployment_guidance} summarizes the choice of aggregation rule by
 \toprule
 \textbf{Scenario} & \textbf{Client integrity} & \textbf{Recommended rule} & \textbf{AUROC (5-seed)} & \textbf{Notes} \\
 \midrule
-Trusted network & All clients honest & FedAvg + Platt scaling & $0.8859 \pm 0.0065$ & Matches FedProx ($0.8859$); FedF2 gave no benefit ($0.8850$) \\
+Trusted network & All clients honest & FedAvg + Platt scaling & $0.8826 \pm 0.0077$ & Matches FedProx ($0.8823$); FedF2 gave no benefit ($0.8818$) \\
 \midrule
-Possible compromise & Unknown threat model, or up to 1 of 7 (14.3\%) clients & Median & $0.8786 \pm 0.0109$ & Best zero-shot eICU-CRD generalization ($0.8223 \pm 0.0020$) \\
+Possible compromise & Unknown threat model, or up to 1 of 7 (14.3\%) clients & Median & $0.8743 \pm 0.0109$ & Best zero-shot eICU-CRD generalization ($0.8142 \pm 0.0025$) \\
 \midrule
-Probable compromise & 2--3 of 7 (28.6--42.9\%) clients & Median or Krum & $0.8576$--$0.8675$ & Avoid FedAvg/FedProx/FedF2; under DP-SGD, Krum retains highest LF-3 AUROC ($0.6566$) \\
+Probable compromise & 2--3 of 7 (28.6--42.9\%) clients & Median or Krum & $0.8656$--$0.8688$ & Avoid FedAvg/FedProx/FedF2; under DP-SGD, Krum retains highest LF-3 AUROC ($0.8036$) \\
 \bottomrule
 \end{tabularx}
 \label{tab:deployment_guidance}
@@ -505,7 +516,7 @@ Recommendations: (1) calibrate federated probabilities and select thresholds on 
 \subsection{Privacy and Scalability}
 \label{sec:privacy_scalability}
 
-DP-SGD ($\sigma=4.80$, $C=1.0$, $\delta=10^{-5}$; archived label $\epsilon=4.36$, RDP audit $\epsilon \approx 0.22$ in Section~\ref{sec:dp}) yields AUROC $0.8475 \pm 0.0051$ across five stratified seeds after Platt scaling, compared with $0.8859 \pm 0.0065$ for calibrated non-private FedAvg (Fig.~\ref{fig:scaling}). Once both models are calibrated, their ECE values are virtually identical ($0.0106 \pm 0.0024$ vs.\ $0.0108 \pm 0.0024$), while Brier score increases moderately ($0.0703 \pm 0.0015$ vs.\ $0.0620 \pm 0.0015$). In simulation, AUROC stayed near 0.885 as the client count grew from 7 to 28 (by subdividing the seven care units into smaller shards) and declined slightly (0.879 to 0.874) under 10--30\% random client dropout, while throughput fell with more clients under synchronous aggregation (Fig.~\ref{fig:comprehensive}). Median and Krum require additional server-side computation compared with FedAvg; per-client communication is identical.
+Using the exact same unified 10-round SGD loop, DP-SGD ($\sigma=4.80$, $C=1.0$, $\delta=10^{-5}$; worst-case client $\epsilon=0.90$) reaches $0.8692 \pm 0.0065$ AUROC versus $0.8826 \pm 0.0077$ for unclipped FedAvg (Fig.~\ref{fig:scaling}). Adding a \textbf{clip-only control} ($C=1.0$, $\sigma=0$) isolates the mechanism cleanly: clipping alone drops AUROC to $0.8686 \pm 0.0093$ ($-0.0140$), while Gaussian noise adds virtually no further clean loss. Fig.~\ref{fig:dp_pareto} confirms this across the full sweep ($\sigma \in \{4.80, 1.26, 0.78, 0.55\}$, worst-case $\epsilon \in \{0.90, 4.87, 12.75, 28.19\}$): clean AUROC is flat for FedAvg ($0.865$--$0.866$), Median ($0.844$--$0.849$), and Krum ($0.790$--$0.797$), while under 3/7 label-flip attacks high noise ($\sigma=4.80$) hurts Median ($0.776 \to 0.703$) more than Krum ($0.797 \to 0.804$).
 
 \subsection{Clinical Interpretation of Federated Feature Drift}
 \label{sec:clinical_interpretation}
@@ -513,25 +524,25 @@ The coefficient of variation of local model weights is highest for Bicarbonate (
 
 \subsection{Reproducibility and Experimental Setup}
 \label{sec:reproducibility}
-All experiments ran on one computer with an Intel Xeon E-2286M processor and 32 GB RAM, without a GPU, with \texttt{RANDOM\_SEED=42} (plus seeds 123, 456, 789, 1000 for the five-seed benchmark). The verified software stack was Python 3.14.4, NumPy 2.4.6, Pandas 2.3.3, Scikit-Learn 1.8.0, XGBoost 3.2.0, Matplotlib 3.10.9, and Seaborn 0.13.2. A 5-round FedAvg run completes in about 42 seconds; adding DP-SGD raises this to about 3 minutes.
+All experiments ran on one computer with an Intel Xeon E-2286M processor and 32 GB RAM, without a GPU, with \texttt{RANDOM\_SEED=42} (plus seeds 123, 456, 789, 1000 for the five-seed benchmarks). The verified software stack was Python 3.14.4, NumPy 2.4.6, Pandas 2.3.3, Scikit-Learn 1.8.0, XGBoost 3.2.0, Matplotlib 3.10.9, and Seaborn 0.13.2. The complete clean-rebuild suite (\texttt{experiments/exp\_clean\_rebuild.py}), covering all primary tables and figures, completes in under 7 minutes on CPU.
 
 \begin{figure}[t]
 \centerline{\includegraphics[width=0.95\columnwidth]{figures/figure1_main_results.pdf}}
-\caption{Seed-42 illustrative comparison of AUROC and recall at fixed threshold $\tau=0.39$ (Platt-scaled FL vs.\ centralized LR). Unified five-seed mean $\pm$ SD metrics with the fixed convex FedProx solver appear in Table~\ref{tab:performance}.}
+\caption{Five-seed test AUROC and recall at fixed threshold $\tau=0.39$ (Platt-scaled FL vs.\ centralized LR), matching Table~\ref{tab:performance}. Error bars show $\pm 1$ SD across seeds 42, 123, 456, 789, and 1000.}
 \label{fig:bottleneck}
 \end{figure}
 
 \begin{figure}[t]
 \centerline{\includegraphics[width=0.92\columnwidth]{figures/figure5_privacy_tradeoff.pdf}}
-\caption{Fair calibrated privacy--utility comparison across five seeds: Platt-scaled DP-SGD ($\sigma=4.80$, $C=1.0$, $\delta=10^{-5}$; RDP $\epsilon\approx 0.22$) versus Platt-scaled FedAvg. Once both are calibrated, ECE is identical ($0.0106$ vs.\ $0.0108$).}
+\caption{Fair calibrated comparison across five seeds (true 10-round unified SGD): unclipped FedAvg, clip-only FedAvg ($C=1.0$, $\sigma=0$), and DP-SGD ($\sigma=4.80$, $C=1.0$, worst-case client $\epsilon=0.90$). Clipping alone explains nearly all of the clean AUROC drop ($0.8826 \to 0.8686$ vs.\ $0.8692$ with DP noise).}
 \label{fig:scaling}
 \end{figure}
 
-\textbf{Multi-$\epsilon$ DP--utility--robustness Pareto sweep.} Fig.~\ref{fig:dp_pareto} varies the RDP privacy budget across $\epsilon \in \{0.22, 1.0, 3.0, 8.0, \infty\}$ ($\delta=10^{-5}$, 3 seeds) for FedAvg, Median, and Krum under clean and 3/7 label-flip scenarios. Surprisingly, clean AUROC is nearly flat across $\epsilon \in [0.22, 8.0]$ (FedAvg: $0.845$--$0.847$ vs.\ $0.882$ non-private), indicating that \emph{per-sample gradient clipping ($C=1.0$) and finite clipped-SGD steps}—not Gaussian noise—account for most of the clean utility drop. Under 3/7 label-flip, relaxing $\epsilon$ from $0.22$ to $1.0$ raises Krum modestly ($0.657 \to 0.674$), yet a large gap persists relative to non-private Krum ($0.861$).
+\textbf{Multi-$\epsilon$ DP--utility--robustness Pareto sweep.} Fig.~\ref{fig:dp_pareto} compares unclipped FedAvg, clip-only ($C=1.0$, $\sigma=0$), and DP-SGD across $\sigma \in \{4.80, 1.26, 0.78, 0.55\}$ (worst-case client $n=931$: $\epsilon \in \{0.90, 4.87, 12.75, 28.19\}$; mean client $n=5{,}963$: $\epsilon \in \{0.34, 1.69, 4.99, 14.20\}$; $\delta=10^{-5}$, 3 seeds) under clean and 3/7 label-flip scenarios. Clean AUROC is nearly flat across all four noise levels (FedAvg: $0.865$--$0.866$; Median: $0.844$--$0.849$; Krum: $0.790$--$0.797$), confirming that \emph{per-sample gradient clipping ($C=1.0$)}—not Gaussian noise—drives the clean utility gap. Under 3/7 label-flip, high noise ($\sigma=4.80$) hurts Median ($0.776 \to 0.703$) more than Krum ($0.797 \to 0.804$).
 
 \begin{figure*}[t]
 \centerline{\includegraphics[width=0.76\textwidth]{figures/figure_dp_pareto.pdf}}
-\caption{Multi-$\epsilon$ privacy--utility--robustness Pareto sweep (3 seeds: 42, 123, 456; 5 rounds, Platt-calibrated test AUROC) under clean conditions (left) and 3/7 label-flip attacks (right). Clean performance is nearly flat across $\epsilon \in [0.22, 8.0]$, showing that clipping ($C=1.0$) and SGD convergence dominate over Gaussian noise magnitude at this cohort size.}
+\caption{Multi-$\epsilon$ privacy--utility--robustness Pareto sweep (true 10-round unified SGD, 3 seeds, Platt-calibrated test AUROC) under clean conditions (left) and 3/7 label-flip attacks (right), including clip-only ($\sigma=0$) and unclipped controls. Worst-case client ($n=931$) RDP bounds are annotated.}
 \label{fig:dp_pareto}
 \end{figure*}
 
@@ -540,21 +551,22 @@ All experiments ran on one computer with an Intel Xeon E-2286M processor and 32 
 
 We evaluate eICU-CRD~\cite{eicu2018} (131,517 adult admissions, 207 hospitals, 9.17\% mortality) in two distinct ways.
 
-\textbf{1) True frozen external validation (MIMIC-IV $\to$ eICU-CRD).} Models trained strictly on MIMIC-IV using the 26 active shared features (excluding constant-zero MIMIC-IV columns) were applied \emph{zero-shot} to all 131,517 eICU-CRD admissions with no retraining (Table~\ref{tab:external_val}). Across five seeds, \textbf{Median} ($0.8223 \pm 0.0020$) and \textbf{FedAvg} ($0.8126 \pm 0.0035$) outperform \textbf{Centralized LR} ($0.7954 \pm 0.0129$) and \textbf{Krum} ($0.7609 \pm 0.0139$) in both AUROC and AUPRC, with 4--6$\times$ lower cross-seed variance. This suggests that federated aggregation—especially coordinate-wise median—acts as an implicit regularizer against single-unit spurious weights under cross-hospital shift. Across the top seven eICU hospitals individually (seed 42), FedAvg zero-shot AUROC ranged from 0.7952 to 0.8507 (mean 0.8189).
+\textbf{1) True frozen external validation (MIMIC-IV $\to$ eICU-CRD).} Models trained strictly on MIMIC-IV using the 25 non-constant shared features (excluding \texttt{gender\_M}, absent in eICU-CRD, and \texttt{insurance\_medicare}, constant 1.0 in eICU-CRD; Table~\ref{tab:feature_mapping}) were applied \emph{zero-shot} to all 131,517 eICU-CRD admissions with no retraining (Table~\ref{tab:external_val}). Across five seeds, \textbf{Median} ($0.8142 \pm 0.0025$ AUROC, $0.4200 \pm 0.0097$ AUPRC) outperforms both default centralized LR ($C=1.0$: $0.7954 \pm 0.0128$) and regularization-tuned centralized LR ($C=0.01$, selected on MIMIC-IV validation: $0.8070 \pm 0.0050$; paired $t$-test Median vs.\ tuned Cent: $t=3.02$, $p=0.0391$), while \textbf{Krum} ($m=3$) reaches $0.8108 \pm 0.0050$ and \textbf{FedAvg} reaches $0.8028 \pm 0.0053$. This indicates that coordinate-wise median aggregation acts as an implicit regularizer against unit-specific spurious weights under cross-hospital shift.
 
 \begin{table}[t]
-\caption{Frozen zero-shot external validation: MIMIC-IV-trained models evaluated directly on all 131,517 eICU-CRD admissions (207 hospitals, 26 shared active features, 5 seeds, mean $\pm$ SD).}
+\caption{Frozen zero-shot external validation: MIMIC-IV-trained models evaluated on all 131,517 eICU-CRD admissions (207 hospitals, 25 non-constant shared features, 5 seeds, mean $\pm$ SD). Paired $t$-test Median vs.\ tuned Cent ($C=0.01$): $t=3.02$, $p=0.0391$.}
 \centering
 \footnotesize
 \setlength{\tabcolsep}{3.5pt}
-\begin{tabular}{lccc}
+\begin{tabular}{lcc}
 \toprule
-\textbf{Model} & \textbf{MIMIC AUROC} & \textbf{eICU AUROC} & \textbf{eICU AUPRC} \\
+\textbf{Model (trained on MIMIC-IV)} & \textbf{eICU AUROC} & \textbf{eICU AUPRC} \\
 \midrule
-Centralized LR & $0.8899 \pm 0.0073$ & $0.7954 \pm 0.0129$ & $0.3909 \pm 0.0277$ \\
-FedAvg & $0.8859 \pm 0.0065$ & $0.8126 \pm 0.0035$ & $0.4070 \pm 0.0116$ \\
-\textbf{Median} & $0.8745 \pm 0.0138$ & $\mathbf{0.8223 \pm 0.0020}$ & $\mathbf{0.4339 \pm 0.0034}$ \\
-Krum & $0.8581 \pm 0.0076$ & $0.7609 \pm 0.0139$ & $0.2427 \pm 0.0135$ \\
+Centralized LR ($C=1.0$, default) & $0.7954 \pm 0.0128$ & $0.3911 \pm 0.0279$ \\
+Centralized LR ($C=0.01$, tuned) & $0.8070 \pm 0.0050$ & $0.4150 \pm 0.0139$ \\
+FedAvg & $0.8028 \pm 0.0053$ & $0.3870 \pm 0.0164$ \\
+Krum ($m=3$) & $0.8108 \pm 0.0050$ & $0.4174 \pm 0.0141$ \\
+\textbf{Median} & $\mathbf{0.8142 \pm 0.0025}$ & $\mathbf{0.4200 \pm 0.0097}$ \\
 \bottomrule
 \end{tabular}
 \label{tab:external_val}
@@ -572,23 +584,23 @@ Krum & $0.8581 \pm 0.0076$ & $0.7609 \pm 0.0139$ & $0.2427 \pm 0.0135$ \\
 
 \textbf{Statistics.} Tables~\ref{tab:performance}, \ref{tab:byzantine_robustness}, and~\ref{tab:external_val} report five-seed mean $\pm$ SD (and Tables~\ref{tab:joint_dp_byzantine} and Fig.~\ref{fig:dp_pareto} use three seeds), while the multi-model comparison (Table~\ref{tab:multimodel_comparison}) and ablation (Table~\ref{tab:clinical_aggregation}) remain single-split runs.
 
-\textbf{Privacy.} DP-SGD was evaluated for logistic regression across $\epsilon \in \{0.22, 1.0, 3.0, 8.0\}$ (Fig.~\ref{fig:dp_pareto}); Platt scaling, threshold selection, and the global scaler lie outside the DP guarantee, and DP can affect minority classes disproportionately~\cite{bagdasaryan2019differential}. XGBoost ensembling has no formal privacy guarantee. Per-sample clipping ($C=1.0$) and finite SGD steps dominate the clean DP drop and limit attacked Krum/Median resilience under joint DP+robust aggregation.
+\textbf{Privacy.} DP-SGD was evaluated inside the unified 10-round SGD loop across $\sigma \in \{4.80, 1.26, 0.78, 0.55\}$ (worst-case client $n=931$: $\epsilon \in \{0.90, 4.87, 12.75, 28.19\}$; Fig.~\ref{fig:dp_pareto}), with Poisson-subsampled RDP used as an approximation for shuffled mini-batch epochs. Platt scaling, threshold selection, and the global scaler lie outside the DP guarantee, and DP can affect minority classes disproportionately~\cite{bagdasaryan2019differential}. XGBoost ensembling has no formal privacy guarantee. Per-sample clipping ($C=1.0$) accounts for nearly all clean DP utility loss, while strong noise degrades Median more than Krum under 3/7 label-flip attacks.
 
-\textbf{Threat model.} The attacks are simple and not tailored to the aggregator. Krum's formal guarantee covers $f\le2$ for seven clients, and FedProx results were unstable across experiments.
+\textbf{Threat model.} The attacks are simple and not tailored to the aggregator. Krum's formal guarantee covers $f\le2$ for seven clients.
 
 \textbf{Deployment.} The simulation assumes synchronous rounds, harmonized features, and no network layer. Real deployments also need secure transport and aggregation, audit trails, ontology harmonization (e.g., ICD-9/10), and prospective clinical validation, including subgroup and fairness analysis. The study is retrospective and does not assess clinical utility.
 
 \section{Conclusion}
 \label{sec:conclusion}
-We benchmarked federated learning for ICU mortality prediction on MIMIC-IV (65,273 unique patients, 27 active predictors) and evaluated it on eICU-CRD (131,517 admissions, 207 hospitals). Across five stratified seeds, FedAvg ($0.8859 \pm 0.0065$) and a fixed convex FedProx solver ($0.8859 \pm 0.0066$) closely matched centralized LR ($0.8899 \pm 0.0074$) and outperformed the mean local-only ICU model ($0.8676 \pm 0.0061$). In true frozen zero-shot external validation on 207 unseen eICU-CRD hospitals, Median ($0.8223 \pm 0.0020$) and FedAvg ($0.8126 \pm 0.0035$) outperformed both centralized LR ($0.7954 \pm 0.0129$) and Krum ($0.7609 \pm 0.0139$). Threshold transfer from centralized models remains hazardous (recall drops to 45.3\% at fixed $\tau=0.39$), and Platt-calibrated DP-SGD matches FedAvg calibration (ECE $0.0106$ vs.\ $0.0108$).
+We rebuilt and benchmarked true multi-round federated learning for ICU mortality prediction on MIMIC-IV (65,273 unique patients, 27 active predictors) using a unified class-weighted SGD pipeline (\texttt{experiments/exp\_clean\_rebuild.py}), with zero-shot external validation across 207 unseen eICU-CRD hospitals (131,517 admissions, 25 non-constant shared features). Over five seeds, FedAvg ($0.8826 \pm 0.0077$) and FedProx ($0.8823 \pm 0.0078$) closely approach centralized LR ($0.8899 \pm 0.0074$) and beat the mean local-only ICU model ($0.8676 \pm 0.0061$). Once both centralized and federated models are Platt-calibrated, recall at $\tau=0.39$ matches closely ($46.1\%$ vs.\ $45.1\%$).
 
-Under three-of-seven label-flip clients, Krum ($0.8675 \pm 0.0132$) and Median ($0.8576 \pm 0.0198$) remain robust while FedAvg, FedProx, and FedF2 degrade sharply. Across $\epsilon \in [0.22, 8.0]$, clean DP AUROC is nearly flat ($0.845$--$0.847$), revealing that clipping ($C=1.0$) and SGD convergence—not Gaussian noise—drive the primary privacy--utility--robustness gap. Remaining steps before prospective clinical deployment include populating the five zero-placeholder severity-score columns, replacing the global scaler with federated moment aggregation, and conducting subgroup fairness audits.
+Under three-of-seven label-flip attacks, Krum ($m=3$, $0.8688 \pm 0.0101$) and Median ($0.8656 \pm 0.0047$) remain robust while FedAvg ($0.7245$), FedProx ($0.7210$), and FedF2 ($0.6729$) degrade sharply; combining DP-SGD ($\sigma=4.80$, worst-case client $\epsilon=0.90$) with Krum retains $0.8036$. Clip-only controls prove that per-sample gradient clipping ($C=1.0$), rather than Gaussian noise magnitude, causes nearly all clean DP utility loss ($0.8826 \to 0.8686$ vs.\ $0.8692$ with DP). Finally, zero-shot external validation shows that Median ($0.8142 \pm 0.0025$) significantly outperforms regularization-tuned centralized LR ($C=0.01$: $0.8070 \pm 0.0050$, paired $t=3.02$, $p=0.0391$) on 207 unseen hospitals. Remaining steps before prospective clinical use include recovering the five zero-placeholder severity-score columns, replacing the global scaler with federated moment aggregation, and conducting subgroup fairness audits.
 
 \section*{Ethics Statement}
 This study used de-identified data from MIMIC-IV (v3.1) and eICU-CRD (v2.0), both distributed through PhysioNet. The collection of MIMIC-IV was approved by the Institutional Review Boards of the Massachusetts Institute of Technology and Beth Israel Deaconess Medical Center with a waiver of informed consent, and eICU-CRD is de-identified under the HIPAA Safe Harbor provision~\cite{eicu2018}. Access followed completion of required human-subjects training (CITI Program) and signed PhysioNet data use agreements. No additional IRB approval was required for this secondary analysis.
 
 \section*{Data and Code Availability}
-MIMIC-IV and eICU-CRD are available to credentialed researchers on PhysioNet (\url{https://physionet.org}) after training and a data use agreement. The code for cohort preprocessing, federated training, differential-privacy accounting, calibration, and robustness experiments is available at \url{https://github.com/raiyan-jiyon/federated-healthcare-ml}.
+MIMIC-IV and eICU-CRD are available to credentialed researchers on PhysioNet (\url{https://physionet.org}) after training and a data use agreement. The code for cohort preprocessing, federated training, differential-privacy accounting, calibration, and robustness experiments is available at \url{https://github.com/RaiyanJiyon/federated-healthcare-ml}.
 
 \section*{Acknowledgment}
 The authors gratefully acknowledge the support from Green University of Bangladesh and Jahangirnagar University. We thank all colleagues who provided constructive feedback during manuscript preparation. This work was supported in part by institutional research funds.
