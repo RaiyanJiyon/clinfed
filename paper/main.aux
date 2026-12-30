@@ -32,6 +32,7 @@
 \citation{blanchard2017machine}
 \citation{PhysioNet-mimiciv-3.1,johnson2023mimic}
 \citation{eicu2018}
+\citation{abadi2016deep}
 \@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces True multi-round federated learning architecture: $K=7$ ICU care units initialize each round from the current global model $\mathbf  {w}^t$, run one epoch of class-weighted SGD (optionally with per-sample clipping and Gaussian noise), and send updates $\Delta \mathbf  {w}_k^t$ to the aggregation server.}}{2}{figure.1}\protected@file@percent }
 \newlabel{fig:architecture}{{1}{2}{True multi-round federated learning architecture: $K=7$ ICU care units initialize each round from the current global model $\mathbf {w}^t$, run one epoch of class-weighted SGD (optionally with per-sample clipping and Gaussian noise), and send updates $\Delta \mathbf {w}_k^t$ to the aggregation server}{figure.1}{}}
 \@writefile{toc}{\contentsline {section}{\numberline {III}Methodology}{2}{section.3}\protected@file@percent }
@@ -40,18 +41,15 @@
 \@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {III-B}}Cohorts, Feature Harmonization, and Calibration}{2}{subsection.3.2}\protected@file@percent }
 \@writefile{loa}{\contentsline {algorithm}{\numberline {1}{\ignorespaces Unified multi-round federated SGD with optional DP-SGD and update sign-flip attack.}}{2}{algorithm.1}\protected@file@percent }
 \newlabel{alg:fl_dp}{{1}{2}{Unified Multi-Round Training Protocol}{algorithm.1}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {I}{\ignorespaces Feature harmonization across MIMIC-IV and eICU-CRD.}}{2}{table.1}\protected@file@percent }
-\newlabel{tab:features}{{I}{2}{Feature harmonization across MIMIC-IV and eICU-CRD}{table.1}{}}
-\citation{abadi2016deep}
-\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {III-C}}Differential Privacy Accounting and Threat Model}{3}{subsection.3.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {III-C}}Differential Privacy Accounting and Threat Model}{2}{subsection.3.3}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {I}{\ignorespaces Feature harmonization across MIMIC-IV and eICU-CRD.}}{3}{table.1}\protected@file@percent }
+\newlabel{tab:features}{{I}{3}{Feature harmonization across MIMIC-IV and eICU-CRD}{table.1}{}}
 \@writefile{toc}{\contentsline {section}{\numberline {IV}Results}{3}{section.4}\protected@file@percent }
 \newlabel{sec:results}{{IV}{3}{Results}{section.4}{}}
 \@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-A}}MIMIC-IV Benchmark and Fair Calibration}{3}{subsection.4.1}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-B}}Differential Privacy and Clipping Convergence}{3}{subsection.4.2}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-C}}Byzantine Robustness, Krum Audit, and Joint DP}{3}{subsection.4.3}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-D}}Zero-Shot External Validation (207 Unseen Hospitals)}{3}{subsection.4.4}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {V}Limitations}{3}{section.5}\protected@file@percent }
-\newlabel{sec:limits}{{V}{3}{Limitations}{section.5}{}}
 \@writefile{lot}{\contentsline {table}{\numberline {II}{\ignorespaces Unified five-seed benchmark on MIMIC-IV (true 10-round SGD, $E=1$, $B=64$, $\eta =0.05$, balanced class weighting, 7 ICU clients). Every row—including centralized baselines—is Platt-calibrated on validation data before thresholding. DP-SGD uses $\sigma =4.80, C=1.0, \delta =10^{-5}$ (worst-case client $\epsilon =0.90$; mean client $\epsilon =0.34$).}}{4}{table.2}\protected@file@percent }
 \newlabel{tab:performance}{{II}{4}{Unified five-seed benchmark on MIMIC-IV (true 10-round SGD, $E=1$, $B=64$, $\eta =0.05$, balanced class weighting, 7 ICU clients). Every row—including centralized baselines—is Platt-calibrated on validation data before thresholding. DP-SGD uses $\sigma =4.80, C=1.0, \delta =10^{-5}$ (worst-case client $\epsilon =0.90$; mean client $\epsilon =0.34$)}{table.2}{}}
 \@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces \textit  {Left:} 10-round multi-round federated convergence (5-seed mean validation AUROC). \textit  {Right:} 30-round clipping convergence ablation (seed 42). Even at round 30, per-sample clipping creates a persistent, bound-dependent gap (Unclipped: 0.8884; $C=5.0$: 0.8853; $C=2.0$: 0.8798; $C=1.0$: 0.8740; DP $C=1.0,\sigma =4.80$: 0.8732).}}{4}{figure.2}\protected@file@percent }
@@ -60,16 +58,14 @@
 \newlabel{tab:byzantine}{{III}{4}{Five-seed Byzantine robustness on MIMIC-IV (true 10-round SGD, Krum $m=3$, mean $\pm $ SD test AUROC). ``Sign-flip'' negates client updates ($\Delta \mathbf {w}_k \gets -\Delta \mathbf {w}_k$); ``All-pos'' sets 99\% of client labels to 1}{table.3}{}}
 \@writefile{lot}{\contentsline {table}{\numberline {IV}{\ignorespaces Joint DP-SGD ($\sigma =4.80$, worst-case $\epsilon =0.90$) + robust aggregation (3 seeds, 10 rounds, mean $\pm $ SD test AUROC).}}{4}{table.4}\protected@file@percent }
 \newlabel{tab:joint_dp}{{IV}{4}{Joint DP-SGD ($\sigma =4.80$, worst-case $\epsilon =0.90$) + robust aggregation (3 seeds, 10 rounds, mean $\pm $ SD test AUROC)}{table.4}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {VI}Conclusion}{4}{section.6}\protected@file@percent }
-\citation{eicu2018}
+\@writefile{toc}{\contentsline {section}{\numberline {V}Discussion and Limitations}{4}{section.5}\protected@file@percent }
+\newlabel{sec:limits}{{V}{4}{Discussion and Limitations}{section.5}{}}
 \@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces Seed-42 reliability diagram (\textit  {left}) and precision--recall curves (\textit  {right}). Raw class-weighted FedAvg is shifted upward (ECE 0.237); Platt scaling brings ECE below 0.01 for centralized and federated models alike.}}{5}{figure.3}\protected@file@percent }
 \newlabel{fig:cal_pr}{{3}{5}{Seed-42 reliability diagram (\textit {left}) and precision--recall curves (\textit {right}). Raw class-weighted FedAvg is shifted upward (ECE 0.237); Platt scaling brings ECE below 0.01 for centralized and federated models alike}{figure.3}{}}
 \@writefile{lof}{\contentsline {figure}{\numberline {4}{\ignorespaces \textit  {Left:} 5-seed non-private robustness heatmap across label-flip (LF), real update sign-flip (SF), and all-positive (AllPos) attacks. \textit  {Right:} 3-seed joint DP-SGD ($\sigma =4.80$) + robust aggregation.}}{5}{figure.4}\protected@file@percent }
 \newlabel{fig:robustness}{{4}{5}{\textit {Left:} 5-seed non-private robustness heatmap across label-flip (LF), real update sign-flip (SF), and all-positive (AllPos) attacks. \textit {Right:} 3-seed joint DP-SGD ($\sigma =4.80$) + robust aggregation}{figure.4}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {V}{\ignorespaces Frozen zero-shot external validation on 131,517 eICU-CRD admissions across 207 unseen hospitals (25 shared features). 95\% CIs and paired $p$-values vs.\ Median use 1,000 hospital-cluster bootstrap resamples on 5-seed ensemble predictions.}}{5}{table.5}\protected@file@percent }
-\newlabel{tab:external}{{V}{5}{Frozen zero-shot external validation on 131,517 eICU-CRD admissions across 207 unseen hospitals (25 shared features). 95\% CIs and paired $p$-values vs.\ Median use 1,000 hospital-cluster bootstrap resamples on 5-seed ensemble predictions}{table.5}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {5}{\ignorespaces Zero-shot eICU-CRD AUROC across 207 unseen hospitals with 95\% hospital-cluster bootstrap CIs (1,000 resamples).}}{5}{figure.5}\protected@file@percent }
-\newlabel{fig:external}{{5}{5}{Zero-shot eICU-CRD AUROC across 207 unseen hospitals with 95\% hospital-cluster bootstrap CIs (1,000 resamples)}{figure.5}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {VI}Conclusion}{5}{section.6}\protected@file@percent }
+\citation{eicu2018}
 \bibstyle{IEEEtran}
 \bibdata{references}
 \bibcite{price2019privacy}{1}
@@ -84,6 +80,11 @@
 \bibcite{dayan2021federated}{10}
 \bibcite{pati2022federated}{11}
 \bibcite{zhao2018federated}{12}
+\@writefile{lot}{\contentsline {table}{\numberline {V}{\ignorespaces Frozen zero-shot external validation on 131,517 eICU-CRD admissions across 207 unseen hospitals (25 shared features). 95\% CIs and paired two-sided $p$-values vs.\ Median use 1,000 hospital-cluster bootstrap resamples on 5-seed ensemble predictions.}}{6}{table.5}\protected@file@percent }
+\newlabel{tab:external}{{V}{6}{Frozen zero-shot external validation on 131,517 eICU-CRD admissions across 207 unseen hospitals (25 shared features). 95\% CIs and paired two-sided $p$-values vs.\ Median use 1,000 hospital-cluster bootstrap resamples on 5-seed ensemble predictions}{table.5}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {5}{\ignorespaces Zero-shot eICU-CRD AUROC across 207 unseen hospitals (131,517 admissions, 25 shared features). \textit  {Left:} pooled and federated models with 95\% hospital-cluster bootstrap CIs (1,000 resamples). \textit  {Right:} individual single-unit MIMIC-IV models (5-seed mean $\pm $ SD); MICU and MICU/SICU (red) transfer poorly, dragging down pooled and FedAvg models.}}{6}{figure.5}\protected@file@percent }
+\newlabel{fig:external}{{5}{6}{Zero-shot eICU-CRD AUROC across 207 unseen hospitals (131,517 admissions, 25 shared features). \textit {Left:} pooled and federated models with 95\% hospital-cluster bootstrap CIs (1,000 resamples). \textit {Right:} individual single-unit MIMIC-IV models (5-seed mean $\pm $ SD); MICU and MICU/SICU (red) transfer poorly, dragging down pooled and FedAvg models}{figure.5}{}}
+\@writefile{toc}{\contentsline {section}{References}{6}{section*.3}\protected@file@percent }
 \bibcite{li2020federated}{13}
 \bibcite{fedprox}{14}
 \bibcite{zhu2019deep}{15}
@@ -102,5 +103,4 @@
 \bibcite{PhysioNet-mimiciv-3.1}{28}
 \bibcite{johnson2023mimic}{29}
 \bibcite{eicu2018}{30}
-\@writefile{toc}{\contentsline {section}{References}{6}{section*.3}\protected@file@percent }
-\gdef \@abspage@last{6}
+\gdef \@abspage@last{7}
