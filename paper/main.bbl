@@ -21,25 +21,50 @@
 \providecommand{\BIBdecl}{\relax}
 \BIBdecl
 
+\bibitem{legall1993saps2}
+J.-R. Le~Gall, S.~Lemeshow, and F.~Saulnier, ``A new {Simplified Acute
+  Physiology Score} ({SAPS II}) based on a european/north american multicenter
+  study,'' \emph{JAMA}, vol. 270, no.~24, pp. 2957--2963, 1993.
+
+\bibitem{knaus1985apache}
+W.~A. Knaus, E.~A. Draper, D.~P. Wagner, and J.~E. Zimmerman, ``Apache ii: A
+  severity of disease classification system,'' \emph{Critical Care Medicine},
+  vol.~13, no.~10, pp. 818--829, 1985.
+
+\bibitem{rajkomar2018scalable}
+A.~Rajkomar, E.~Oren, K.~Chen, A.~M. Dai, N.~Hajaj, M.~Hardt \emph{et~al.},
+  ``Scalable and accurate deep learning with electronic health records,''
+  \emph{NPJ Digital Medicine}, vol.~1, no.~1, p.~18, 2018.
+
+\bibitem{shickel2017deep}
+B.~Shickel, P.~J. Tighe, A.~Bihorac, and P.~Rashidi, ``Deep {EHR}: a survey of
+  recent advances in deep learning techniques for electronic health record
+  ({EHR}) analysis,'' \emph{IEEE Journal of Biomedical and Health Informatics},
+  vol.~22, no.~5, pp. 1589--1604, 2017.
+
 \bibitem{price2019privacy}
 W.~N. Price and I.~G. Cohen, ``Privacy in the age of medical big data,''
   \emph{Nature medicine}, vol.~25, no.~1, pp. 37--43, 2019.
+
+\bibitem{pristrom2020hipaa}
+{U.S. Department of Health and Human Services}, ``Modifications to the {HIPAA}
+  privacy, security, enforcement, and breach notification rules under the
+  {Health Information Technology for Economic and Clinical Health Act} and the
+  {Genetic Information Nondiscrimination Act},'' Office for Civil Rights, U.S.
+  Department of Health and Human Services, Tech. Rep. 78 FR 5566, 2013, federal
+  Register, Vol. 78, No. 17. Effective March 26, 2013; compliance required by
+  September 23, 2013.
+
+\bibitem{politou2019handling}
+E.~Politou, E.~Alepis, and C.~Patsakis, ``Handling healthcare data with {GDPR}
+  compliance,'' \emph{International Journal of Medical Informatics}, vol. 131,
+  p. 103995, 2019.
 
 \bibitem{wiens2019do}
 J.~Wiens, S.~Saria, M.~Sendak, M.~Ghassemi, V.~X. Liu, F.~Doshi-Velez,
   K.~Murphy, L.~Faust, and E.~Ford, ``Do no harm: a roadmap for responsible
   machine learning for healthcare,'' \emph{Nature medicine}, vol.~25, no.~9,
   pp. 1337--1340, 2019.
-
-\bibitem{nguyen2022federated}
-D.~C. Nguyen, Q.-V. Pham, P.~N. Pathirana, M.~Ding, A.~Seneviratne, Z.~Lin,
-  O.~Dobre, and W.-J. Hwang, ``Federated learning for smart healthcare: A
-  survey,'' \emph{ACM Computing Surveys}, vol.~55, no.~3, pp. 1--37, 2022.
-
-\bibitem{mothukuri2021survey}
-V.~Mothukuri, R.~M. Parizi, S.~Pouriyeh, Y.~Huang, A.~Dehghantanha, and
-  G.~Srivastava, ``A survey on security and privacy of federated learning,''
-  \emph{Future Generation Computer Systems}, vol. 115, pp. 619--640, 2021.
 
 \bibitem{mcmahan2017communication}
 H.~B. McMahan, E.~Moore, D.~Ramage, S.~Hampson, and B.~A. y~Arcas,
@@ -83,6 +108,13 @@ S.~Pati, U.~Baid, B.~Edwards, M.~Sheller, S.-H. Wang, G.~A. Reina
   \emph{et~al.}, ``Federated learning enables big data for rare cancer boundary
   detection,'' \emph{Nature Communications}, vol.~13, no.~1, p. 7346, 2022.
 
+\bibitem{sheller2020federated}
+M.~J. Sheller, B.~Edwards, G.~A. Reina, J.~Martin, S.~Pati, A.~Kotrotsou,
+  M.~Milchenko, W.~Xu, D.~Marcus, R.~R. Colen, and S.~Bakas, ``Federated
+  learning in medicine: facilitating multi-institutional collaborations without
+  sharing patient data,'' \emph{Scientific reports}, vol.~10, no.~1, pp. 1--12,
+  2020.
+
 \bibitem{zhao2018federated}
 Y.~Zhao, M.~Li, L.~Lai, N.~Suda, D.~Civin, and V.~Chandra, ``Federated learning
   with {Non-IID} data,'' \emph{arXiv preprint arXiv:1806.00582}, 2018.
@@ -97,6 +129,14 @@ Q.~Li, Y.~Diao, Q.~Chen, and B.~He, ``Federated learning on {Non-IID} data
 T.~Li, A.~K. Sahu, M.~Zaheer, M.~Sanjabi, A.~Talwalkar, and V.~Smith,
   ``Federated optimization in heterogeneous networks,'' in \emph{Proceedings of
   Machine Learning and Systems}, vol.~2, 2020, pp. 429--450.
+
+\bibitem{li2020convergence}
+\BIBentryALTinterwordspacing
+X.~Li, K.~Huang, W.~Yang, S.~Wang, and Z.~Zhang, ``On the convergence of
+  {FedAvg} on {Non-IID} data,'' in \emph{International Conference on Learning
+  Representations (ICLR)}, 2020. [Online]. Available:
+  \url{https://openreview.net/forum?id=HJxNAnVtDS}
+\BIBentrySTDinterwordspacing
 
 \bibitem{zhu2019deep}
 L.~Zhu, Z.~Liu, and S.~Han, ``Deep leakage from gradients,'' in \emph{Advances
@@ -120,28 +160,43 @@ M.~Abadi, A.~Chu, I.~Goodfellow, H.~B. McMahan, I.~Mironov, K.~Talwar, and
   of the 2016 ACM SIGSAC conference on computer and communications security},
   2016, pp. 308--318.
 
+\bibitem{blanchard2017machine}
+P.~Blanchard, E.~M. El~Mhamdi, R.~Guerraoui, and J.~Stainer, ``Machine learning
+  with adversaries: Byzantine tolerant gradient descent,'' in \emph{Advances in
+  Neural Information Processing Systems}, vol.~30, 2017, pp. 3565--3573.
+
 \bibitem{yin2018byzantine}
 D.~Yin, Y.~Chen, R.~Kannan, and P.~Bartlett, ``Byzantine-robust distributed
   learning: Towards optimal statistical rates,'' in \emph{International
   Conference on Machine Learning}.\hskip 1em plus 0.5em minus 0.4em\relax PMLR,
   2018, pp. 5650--5659.
 
-\bibitem{blanchard2017machine}
-P.~Blanchard, E.~M. El~Mhamdi, R.~Guerraoui, and J.~Stainer, ``Machine learning
-  with adversaries: Byzantine tolerant gradient descent,'' in \emph{Advances in
-  Neural Information Processing Systems}, vol.~30, 2017, pp. 3565--3573.
+\bibitem{mhamdi2018bulyan}
+E.~M.~E. Mhamdi, R.~Guerraoui, and S.~Rouault, ``The hidden vulnerability of
+  distributed learning in byzantium,'' in \emph{International Conference on
+  Machine Learning}.\hskip 1em plus 0.5em minus 0.4em\relax PMLR, 2018, pp.
+  3521--3530.
+
+\bibitem{pfohl2019federated}
+S.~R. Pfohl, A.~M. Dai, and K.~Heller, ``Federated and differentially private
+  learning for electronic health records,'' \emph{arXiv preprint
+  arXiv:1911.05861}, 2019.
+
+\bibitem{tertulino2026protocol}
+R.~Tertulino, L.~Alencar, and R.~Almeida, ``Protocol choices matter more than
+  the aggregation algorithm: Federated learning for in-hospital mortality
+  prediction in care-unit and multi-hospital federations,'' \emph{arXiv
+  preprint arXiv:2610.17265}, 2026.
+
+\bibitem{nguyen2022federated}
+D.~C. Nguyen, Q.-V. Pham, P.~N. Pathirana, M.~Ding, A.~Seneviratne, Z.~Lin,
+  O.~Dobre, and W.-J. Hwang, ``Federated learning for smart healthcare: A
+  survey,'' \emph{ACM Computing Surveys}, vol.~55, no.~3, pp. 1--37, 2022.
 
 \bibitem{kaissis2020secure}
 G.~A. Kaissis, M.~R. Makowski, D.~R{\"u}ckert, and R.~F. Braren, ``Secure,
   privacy-preserving and federated machine learning in medical imaging,''
   \emph{Nature Machine Intelligence}, vol.~2, no.~6, pp. 305--311, 2020.
-
-\bibitem{sheller2020federated}
-M.~J. Sheller, B.~Edwards, G.~A. Reina, J.~Martin, S.~Pati, A.~Kotrotsou,
-  M.~Milchenko, W.~Xu, D.~Marcus, R.~R. Colen, and S.~Bakas, ``Federated
-  learning in medicine: facilitating multi-institutional collaborations without
-  sharing patient data,'' \emph{Scientific reports}, vol.~10, no.~1, pp. 1--12,
-  2020.
 
 \bibitem{zhao2025privacy}
 \BIBentryALTinterwordspacing
@@ -149,14 +204,6 @@ H.~Zhao, D.~Sui, Y.~Wang, L.~Ma, and L.~Wang, ``Privacy-preserving federated
   learning framework for multi-source electronic health records prognosis
   prediction,'' \emph{Sensors}, vol.~25, no.~8, p. 2374, 2025. [Online].
   Available: \url{https://www.mdpi.com/1424-8220/25/8/2374}
-\BIBentrySTDinterwordspacing
-
-\bibitem{li2020convergence}
-\BIBentryALTinterwordspacing
-X.~Li, K.~Huang, W.~Yang, S.~Wang, and Z.~Zhang, ``On the convergence of
-  {FedAvg} on {Non-IID} data,'' in \emph{International Conference on Learning
-  Representations (ICLR)}, 2020. [Online]. Available:
-  \url{https://openreview.net/forum?id=HJxNAnVtDS}
 \BIBentrySTDinterwordspacing
 
 \bibitem{scaffold}
@@ -194,5 +241,16 @@ T.~J. Pollard, A.~E.~W. Johnson, J.~D. Raffa, L.~A. Celi, R.~G. Mark, and
   O.~Badawi, ``The {eICU} collaborative research database, a freely available
   multi-center database for critical care research,'' \emph{Scientific Data},
   vol.~5, no.~1, p. 180178, 2018.
+
+\bibitem{bell2020secure}
+J.~H. Bell, K.~A. Bonawitz, A.~Gasc{\'o}n, T.~Lepoint, and M.~Raykova, ``Secure
+  single-server aggregation with sublinear overhead,'' in \emph{Proceedings of
+  the 2020 ACM SIGSAC Conference on Computer and Communications
+  Security}.\hskip 1em plus 0.5em minus 0.4em\relax ACM, 2020, pp. 1253--1269.
+
+\bibitem{grinsztajn2022tree}
+L.~Grinsztajn, E.~Oyallon, and G.~Varoquaux, ``Why do tree-based models still
+  outperform deep learning on typical tabular data?'' in \emph{Advances in
+  Neural Information Processing Systems}, vol.~35, 2022, pp. 507--520.
 
 \end{thebibliography}

@@ -1,0 +1,150 @@
+\relax 
+\providecommand\hyper@newdestlabel[2]{}
+\providecommand\HyField@AuxAddToFields[1]{}
+\providecommand\HyField@AuxAddToCoFields[2]{}
+\citation{legall1993saps2}
+\citation{knaus1985apache,rajkomar2018scalable}
+\citation{knaus1985apache}
+\citation{legall1993saps2}
+\citation{shickel2017deep,rajkomar2018scalable}
+\citation{price2019privacy,pristrom2020hipaa,politou2019handling}
+\citation{wiens2019do}
+\citation{mcmahan2017communication,kairouz2021advances}
+\citation{rieke2020future,antunes2022federated,xu2021federated,dayan2021federated,pati2022federated,sheller2020federated}
+\citation{zhao2018federated,li2020federated,fedprox,li2020convergence}
+\citation{zhu2019deep,shokri2016membership}
+\citation{dwork2014algorithmic,abadi2016deep}
+\citation{blanchard2017machine,yin2018byzantine,mhamdi2018bulyan}
+\citation{yin2018byzantine}
+\citation{blanchard2017machine}
+\@writefile{toc}{\contentsline {section}{\numberline {I}Introduction}{1}{section.1}\protected@file@percent }
+\citation{pfohl2019federated,tertulino2026protocol}
+\citation{rieke2020future,nguyen2022federated,antunes2022federated,kaissis2020secure}
+\citation{sheller2020federated,dayan2021federated,xu2021federated,zhao2025privacy}
+\citation{li2020convergence,zhao2018federated}
+\citation{fedprox}
+\citation{scaffold}
+\citation{li2021ditto}
+\citation{tertulino2026protocol}
+\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces Multi-round federated learning architecture: $K=7$ ICU care units initialize each round from the current global model $\mathbf  {w}^t$, run one epoch of class-weighted SGD (optionally with per-sample clipping and Gaussian noise), and send updates $\Delta \mathbf  {w}_k^t$ to the aggregation server.}}{2}{figure.1}\protected@file@percent }
+\newlabel{fig:architecture}{{1}{2}{Multi-round federated learning architecture: $K=7$ ICU care units initialize each round from the current global model $\mathbf {w}^t$, run one epoch of class-weighted SGD (optionally with per-sample clipping and Gaussian noise), and send updates $\Delta \mathbf {w}_k^t$ to the aggregation server}{figure.1}{}}
+\citation{zhu2019deep,shokri2016membership}
+\citation{abadi2016deep}
+\citation{bagdasaryan2019differential}
+\citation{pfohl2019federated}
+\citation{blanchard2017machine}
+\citation{yin2018byzantine}
+\citation{pfohl2019federated}
+\citation{tertulino2026protocol}
+\citation{mcmahan2017communication}
+\citation{fedprox}
+\citation{yin2018byzantine}
+\citation{blanchard2017machine}
+\citation{PhysioNet-mimiciv-3.1,johnson2023mimic}
+\citation{eicu2018}
+\@writefile{lot}{\contentsline {table}{\numberline {I}{\ignorespaces Position of this study relative to the closest prior work.}}{3}{table.1}\protected@file@percent }
+\newlabel{tab:prior}{{I}{3}{Position of this study relative to the closest prior work}{table.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {II}Related Work}{3}{section.2}\protected@file@percent }
+\newlabel{sec:related}{{II}{3}{Related Work}{section.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {II-A}}Federated Learning on Health Records}{3}{subsection.2.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {II-B}}Privacy and Poisoning Robustness}{3}{subsection.2.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {II-C}}Cross-Database Generalization and Positioning}{3}{subsection.2.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {III}Methodology}{3}{section.3}\protected@file@percent }
+\newlabel{sec:method}{{III}{3}{Methodology}{section.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {III-A}}Unified Multi-Round Training Protocol}{3}{subsection.3.1}\protected@file@percent }
+\@writefile{loa}{\contentsline {algorithm}{\numberline {1}{\ignorespaces Unified multi-round federated SGD with optional DP-SGD and update sign-flip attack.}}{3}{algorithm.1}\protected@file@percent }
+\newlabel{alg:fl_dp}{{1}{3}{Unified Multi-Round Training Protocol}{algorithm.1}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {II}{\ignorespaces Feature harmonization across MIMIC-IV and eICU-CRD.}}{3}{table.2}\protected@file@percent }
+\newlabel{tab:features}{{II}{3}{Feature harmonization across MIMIC-IV and eICU-CRD}{table.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {III-B}}Cohorts, Feature Harmonization, and Calibration}{3}{subsection.3.2}\protected@file@percent }
+\citation{abadi2016deep}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {III-C}}Differential Privacy Accounting and Threat Model}{4}{subsection.3.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {IV}Experimental Setup}{4}{section.4}\protected@file@percent }
+\newlabel{sec:setup}{{IV}{4}{Experimental Setup}{section.4}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {V}Results}{4}{section.5}\protected@file@percent }
+\newlabel{sec:results}{{V}{4}{Results}{section.5}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-A}}MIMIC-IV Benchmark and Fair Calibration}{4}{subsection.5.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-B}}Differential Privacy and Clipping Convergence}{4}{subsection.5.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-C}}Byzantine Robustness, Krum Audit, and Joint DP}{4}{subsection.5.3}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {III}{\ignorespaces Unified five-seed benchmark on MIMIC-IV (10-round SGD, $E=1$, $B=64$, $\eta =0.05$, balanced class weighting, 7 ICU clients). Every row—including centralized baselines—is Platt-calibrated on validation data before thresholding. DP-SGD uses $\sigma =4.80, C=1.0, \delta =10^{-5}$ (worst-case client $\epsilon =0.90$; mean client $\epsilon =0.34$).}}{5}{table.3}\protected@file@percent }
+\newlabel{tab:performance}{{III}{5}{Unified five-seed benchmark on MIMIC-IV (10-round SGD, $E=1$, $B=64$, $\eta =0.05$, balanced class weighting, 7 ICU clients). Every row—including centralized baselines—is Platt-calibrated on validation data before thresholding. DP-SGD uses $\sigma =4.80, C=1.0, \delta =10^{-5}$ (worst-case client $\epsilon =0.90$; mean client $\epsilon =0.34$)}{table.3}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces \textit  {Left:} 10-round multi-round federated convergence (5-seed mean validation AUROC). \textit  {Right:} 30-round clipping convergence ablation (seed 42). Even at round 30, per-sample clipping creates a persistent, bound-dependent gap (Unclipped: 0.8884; $C=5.0$: 0.8853; $C=2.0$: 0.8798; $C=1.0$: 0.8740; DP $C=1.0,\sigma =4.80$: 0.8732).}}{5}{figure.2}\protected@file@percent }
+\newlabel{fig:convergence}{{2}{5}{\textit {Left:} 10-round multi-round federated convergence (5-seed mean validation AUROC). \textit {Right:} 30-round clipping convergence ablation (seed 42). Even at round 30, per-sample clipping creates a persistent, bound-dependent gap (Unclipped: 0.8884; $C=5.0$: 0.8853; $C=2.0$: 0.8798; $C=1.0$: 0.8740; DP $C=1.0,\sigma =4.80$: 0.8732)}{figure.2}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {IV}{\ignorespaces Five-seed Byzantine robustness on MIMIC-IV (10-round SGD, Krum $m=3$, mean $\pm $ SD test AUROC). ``Sign-flip'' negates client updates ($\Delta \mathbf  {w}_k \gets -\Delta \mathbf  {w}_k$); ``All-pos'' sets 99\% of client labels to 1.}}{5}{table.4}\protected@file@percent }
+\newlabel{tab:byzantine}{{IV}{5}{Five-seed Byzantine robustness on MIMIC-IV (10-round SGD, Krum $m=3$, mean $\pm $ SD test AUROC). ``Sign-flip'' negates client updates ($\Delta \mathbf {w}_k \gets -\Delta \mathbf {w}_k$); ``All-pos'' sets 99\% of client labels to 1}{table.4}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {V}{\ignorespaces Joint DP-SGD ($\sigma =4.80$, worst-case $\epsilon =0.90$) + robust aggregation (3 seeds, 10 rounds, mean $\pm $ SD test AUROC).}}{5}{table.5}\protected@file@percent }
+\newlabel{tab:joint_dp}{{V}{5}{Joint DP-SGD ($\sigma =4.80$, worst-case $\epsilon =0.90$) + robust aggregation (3 seeds, 10 rounds, mean $\pm $ SD test AUROC)}{table.5}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-D}}Zero-Shot External Validation (207 Unseen Hospitals)}{5}{subsection.5.4}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces Seed-42 reliability diagram (\textit  {left}) and precision--recall curves (\textit  {right}). Raw class-weighted FedAvg is shifted upward (ECE 0.237); Platt scaling brings ECE below 0.01 for centralized and federated models alike.}}{6}{figure.3}\protected@file@percent }
+\newlabel{fig:cal_pr}{{3}{6}{Seed-42 reliability diagram (\textit {left}) and precision--recall curves (\textit {right}). Raw class-weighted FedAvg is shifted upward (ECE 0.237); Platt scaling brings ECE below 0.01 for centralized and federated models alike}{figure.3}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {4}{\ignorespaces \textit  {Left:} 5-seed non-private robustness heatmap across label-flip (LF), update sign-flip (SF), and all-positive (AllPos) attacks. \textit  {Right:} 3-seed joint DP-SGD ($\sigma =4.80$) + robust aggregation.}}{6}{figure.4}\protected@file@percent }
+\newlabel{fig:robustness}{{4}{6}{\textit {Left:} 5-seed non-private robustness heatmap across label-flip (LF), update sign-flip (SF), and all-positive (AllPos) attacks. \textit {Right:} 3-seed joint DP-SGD ($\sigma =4.80$) + robust aggregation}{figure.4}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {VI}Discussion}{6}{section.6}\protected@file@percent }
+\newlabel{sec:discussion}{{VI}{6}{Discussion}{section.6}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {VI-A}}Clinical Implications}{6}{subsection.6.1}\protected@file@percent }
+\citation{pfohl2019federated}
+\@writefile{lot}{\contentsline {table}{\numberline {VI}{\ignorespaces Frozen zero-shot external validation on 131,517 eICU-CRD admissions across 207 unseen hospitals (26 shared features, including \texttt  {gender\_M}). 95\% CIs and paired two-sided $p$-values vs.\ Median use 1,000 hospital-cluster bootstrap resamples on 5-seed ensemble predictions. $^*$Sensitivity analysis: $C=0.01$ was chosen using eICU results, not MIMIC-IV validation.}}{7}{table.6}\protected@file@percent }
+\newlabel{tab:external}{{VI}{7}{Frozen zero-shot external validation on 131,517 eICU-CRD admissions across 207 unseen hospitals (26 shared features, including \texttt {gender\_M}). 95\% CIs and paired two-sided $p$-values vs.\ Median use 1,000 hospital-cluster bootstrap resamples on 5-seed ensemble predictions. $^*$Sensitivity analysis: $C=0.01$ was chosen using eICU results, not MIMIC-IV validation}{table.6}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {5}{\ignorespaces Zero-shot eICU-CRD AUROC across 207 unseen hospitals (131,517 admissions, 26 shared features including \texttt  {gender\_M}). \textit  {Left:} pooled and federated models with 95\% hospital-cluster bootstrap CIs (1,000 resamples). \textit  {Right:} individual single-unit MIMIC-IV models (5-seed mean $\pm $ SD); MICU and MICU/SICU (red) transfer poorly, dragging down pooled and FedAvg models.}}{7}{figure.5}\protected@file@percent }
+\newlabel{fig:external}{{5}{7}{Zero-shot eICU-CRD AUROC across 207 unseen hospitals (131,517 admissions, 26 shared features including \texttt {gender\_M}). \textit {Left:} pooled and federated models with 95\% hospital-cluster bootstrap CIs (1,000 resamples). \textit {Right:} individual single-unit MIMIC-IV models (5-seed mean $\pm $ SD); MICU and MICU/SICU (red) transfer poorly, dragging down pooled and FedAvg models}{figure.5}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {VI-B}}Technical Insights}{7}{subsection.6.2}\protected@file@percent }
+\citation{rieke2020future}
+\citation{pfohl2019federated}
+\citation{tertulino2026protocol}
+\citation{pfohl2019federated}
+\citation{tertulino2026protocol}
+\citation{bell2020secure}
+\citation{grinsztajn2022tree}
+\citation{scaffold}
+\citation{li2021ditto}
+\citation{eicu2018}
+\@writefile{lot}{\contentsline {table}{\numberline {VII}{\ignorespaces Comparison with prior federated learning mortality prediction studies.}}{8}{table.7}\protected@file@percent }
+\newlabel{tab:comparison_prior}{{VII}{8}{Comparison with prior federated learning mortality prediction studies}{table.7}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {VI-C}}Comparison with Prior Work}{8}{subsection.6.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {VI-D}}Limitations}{8}{subsection.6.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {VI-E}}Future Directions}{8}{subsection.6.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {VII}Conclusion}{8}{section.7}\protected@file@percent }
+\bibstyle{IEEEtran}
+\bibdata{references}
+\bibcite{legall1993saps2}{1}
+\bibcite{knaus1985apache}{2}
+\bibcite{rajkomar2018scalable}{3}
+\bibcite{shickel2017deep}{4}
+\bibcite{price2019privacy}{5}
+\bibcite{pristrom2020hipaa}{6}
+\bibcite{politou2019handling}{7}
+\bibcite{wiens2019do}{8}
+\bibcite{mcmahan2017communication}{9}
+\bibcite{kairouz2021advances}{10}
+\bibcite{rieke2020future}{11}
+\bibcite{antunes2022federated}{12}
+\bibcite{xu2021federated}{13}
+\bibcite{dayan2021federated}{14}
+\bibcite{pati2022federated}{15}
+\bibcite{sheller2020federated}{16}
+\bibcite{zhao2018federated}{17}
+\bibcite{li2020federated}{18}
+\bibcite{fedprox}{19}
+\bibcite{li2020convergence}{20}
+\bibcite{zhu2019deep}{21}
+\bibcite{shokri2016membership}{22}
+\bibcite{dwork2014algorithmic}{23}
+\bibcite{abadi2016deep}{24}
+\bibcite{blanchard2017machine}{25}
+\bibcite{yin2018byzantine}{26}
+\bibcite{mhamdi2018bulyan}{27}
+\bibcite{pfohl2019federated}{28}
+\bibcite{tertulino2026protocol}{29}
+\bibcite{nguyen2022federated}{30}
+\bibcite{kaissis2020secure}{31}
+\bibcite{zhao2025privacy}{32}
+\bibcite{scaffold}{33}
+\bibcite{li2021ditto}{34}
+\bibcite{bagdasaryan2019differential}{35}
+\bibcite{PhysioNet-mimiciv-3.1}{36}
+\bibcite{johnson2023mimic}{37}
+\bibcite{eicu2018}{38}
+\bibcite{bell2020secure}{39}
+\bibcite{grinsztajn2022tree}{40}
+\@writefile{toc}{\contentsline {section}{References}{9}{section*.4}\protected@file@percent }
+\gdef \@abspage@last{10}
