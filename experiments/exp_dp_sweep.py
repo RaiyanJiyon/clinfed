@@ -4,7 +4,7 @@ Phase 5 Supplement: DP-SGD Statistical Sweep (30 seeds × 3 epsilon values)
 
 Runs DP-SGD at epsilon in {10.0, 5.0, 1.0} across all 30 seeds.
 Patches src.config.config.DP_EPSILON at runtime before each trainer instantiation.
-Appends results to PHASE5_STATISTICAL_SUMMARY.csv and regenerates PHASE6_TABLE1_TEMPLATE.tex.
+Appends results to statistical_validation_summary.csv with detailed privacy parameter sweep.
 """
 import sys
 import json
@@ -153,7 +153,7 @@ def main():
     print("\nComputing DP statistics...")
 
     # Load previously computed baseline/FL results from CSV
-    csv_path = OUT_DIR / "PHASE5_STATISTICAL_SUMMARY.csv"
+    csv_path = OUT_DIR / "statistical_validation_summary.csv"
     prev_df  = pd.read_csv(csv_path) if csv_path.exists() else pd.DataFrame()
 
     # ANOVA across epsilon

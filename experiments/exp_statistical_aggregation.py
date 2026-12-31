@@ -11,8 +11,8 @@ all 30 seeds (42-71), computes:
   - Cohen's d effect sizes
 
 Outputs:
-  - results/trials/PHASE5_STATISTICAL_SUMMARY.csv
-  - results/trials/PHASE5_FINAL_REPORT.txt
+  - results/trials/statistical_validation_summary.csv
+  - results/trials/statistical_validation_report.txt
   - PHASE6_TABLE1_TEMPLATE.tex  (CI placeholders filled)
 """
 
@@ -275,7 +275,7 @@ def main():
                      "Recall_ci_lo": rlo, "Recall_ci_hi": rhi,
                      "N": len(SEEDS)})
 
-    csv_path = OUT_DIR / "PHASE5_STATISTICAL_SUMMARY.csv"
+    csv_path = OUT_DIR / "statistical_validation_summary.csv"
     pd.DataFrame(rows).to_csv(csv_path, index=False, float_format="%.6f")
     print(f"✓ Saved statistics CSV: {csv_path}")
 
@@ -328,7 +328,7 @@ def main():
     ]
 
     report_text = "\n".join(report_lines)
-    report_path = OUT_DIR / "PHASE5_FINAL_REPORT.txt"
+    report_path = OUT_DIR / "statistical_validation_report.txt"
     report_path.write_text(report_text)
     print(f"✓ Saved text report:   {report_path}")
     print()

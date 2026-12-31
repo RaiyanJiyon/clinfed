@@ -125,7 +125,7 @@ def generate_table3():
 
 def generate_table4():
     # Update table4 to use the 30-seed trials we just ran!
-    csv_path = Path("results/trials/PHASE5_STATISTICAL_SUMMARY.csv")
+    csv_path = Path("results/trials/statistical_validation_summary.csv")
     if not csv_path.exists():
         csv_path = SUMMARY_DIR / "table4_statistical.csv"
     
@@ -142,7 +142,7 @@ def generate_table4():
         "\\midrule"
     ]
     
-    # Check if we are using the new PHASE5_STATISTICAL_SUMMARY format
+    # Check if we are using the new statistical_validation_summary format
     if "AUROC_mean" in df.columns:
         for _, row in df.iterrows():
             config = escape_latex(row["Configuration"])
