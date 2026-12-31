@@ -1,4 +1,5 @@
 venv/
+.venv/
 *.egg-info/
 __pycache__/
 .pytest_cache/
@@ -21,8 +22,30 @@ results/plots/*.png
 # Ignore all other files in the data directory except the specified CSVs
 data/
 
+# Development and planning documents
 PHASE_PLAN.md
+LEARNING_GUIDE.md
+ROADMAP_for.md
+PHASE6_TABLE1_TEMPLATE.tex
 reconstructed_q_1_guide_federated_healthcare_ml_mimic_iv.md
 
-# Ignore All JSON files
+# LaTeX auxiliary files
+*.aux
+*.bbl
+*.blg
+*.log
+*.out
+*.synctex.gz
+*.fdb_latexmk
+*.fls
+
+# Backup files
+*_backup*.tex
+*_original_backup.tex
+*_revised.tex
+paper/main_final_revised.*
+
+# Ignore All JSON files except configuration
 *.json
+!requirements.json
+!package.json
