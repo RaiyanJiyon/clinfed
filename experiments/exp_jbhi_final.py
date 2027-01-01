@@ -31,7 +31,7 @@ logging.basicConfig(level=logging.WARNING)
 
 SEEDS = [42, 123, 456, 789, 1000]
 DP_SEEDS = [42, 123, 456]
-ROUNDS = 5
+ROUNDS = 5  # Original value - 10 rounds caused performance degradation
 OUT_DIR = Path("results/plots")
 PAPER_FIG_DIR = Path("paper/figures")
 OUT_DIR.mkdir(parents=True, exist_ok=True)
