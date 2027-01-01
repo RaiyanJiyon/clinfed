@@ -140,17 +140,17 @@ def main():
         
         # Re-split the full cohort per seed so the five runs are genuinely independent.
         indices = np.arange(len(y))
-        train_idx, temp_idx = train_test_split(
+        train_idx, val_test_idx = train_test_split(
             indices,
             test_size=0.30,
             random_state=seed,
             stratify=y,
         )
         val_idx, test_idx = train_test_split(
-            temp_idx,
+            val_test_idx,
             test_size=0.5,
             random_state=seed,
-            stratify=y[temp_idx],
+            stratify=y[val_test_idx],
         )
 
         X_train = X[train_idx]

@@ -249,10 +249,10 @@ def run_robustness_exp():
     
     logger.info("\n[2/4] Train/val/test split (70/15/15)...")
     indices = np.arange(len(y))
-    train_idx, temp_idx = train_test_split(
+    train_idx, val_test_idx = train_test_split(
         indices, test_size=0.30, random_state=seed, stratify=y)
     val_idx, test_idx = train_test_split(
-        temp_idx, test_size=0.5, random_state=seed, stratify=y[temp_idx])
+        val_test_idx, test_size=0.5, random_state=seed, stratify=y[val_test_idx])
     
     X_train, y_train = X[train_idx], y[train_idx]
     X_val, y_val = X[val_idx], y[val_idx]

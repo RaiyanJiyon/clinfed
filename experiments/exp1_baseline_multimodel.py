@@ -90,7 +90,6 @@ def train_centralized_model(model_type, X_train, y_train, X_val, y_val, X_test, 
     X_val_scaled = scaler.transform(X_val)
     X_test_scaled = scaler.transform(X_test)
     
-    # Create and train model
     if model_type == 'logistic_regression':
         model = create_model('logistic_regression', random_state=seed)
         model.fit(X_train_scaled, y_train)
@@ -101,22 +100,16 @@ def train_centralized_model(model_type, X_train, y_train, X_val, y_val, X_test, 
     else:
         raise ValueError(f"Unknown model type: {model_type}")
     
-    # Get probabilities
     val_proba = model.predict_proba(X_val_scaled)
     test_proba = model.predict_proba(X_test_scaled)
     train_proba = model.predict_proba(X_train_scaled)
     
-    # Handle different output formats
     if isinstance(val_proba, np.ndarray) and val_proba.ndim == 2 and val_proba.shape[1] == 2:
-        # Sklearn format: (n_samples, 2)
         val_proba = val_proba[:, 1]
         test_proba = test_proba[:, 1]
         train_proba = train_proba[:, 1]
     
-    # Select threshold
     threshold, _ = select_recall_calibrated_threshold(y_val, val_proba)
-    
-    # Evaluate
     val_metrics = evaluate_threshold_metrics(y_val, val_proba, threshold)
     test_metrics = evaluate_threshold_metrics(y_test, test_proba, threshold)
     
@@ -261,8 +254,8 @@ def main():
         
         # ===== SPLIT DATA =====
         indices = np.arange(len(y))
-        train_idx, temp_idx = train_test_split(indices, test_size=0.30, random_state=seed, stratify=y)
-        val_idx, test_idx = train_test_split(temp_idx, test_size=0.5, random_state=seed, stratify=y[temp_idx])
+        train_idx, val_test_idx = train_test_split(indices, test_size=0.30, random_state=seed, stratify=y)
+        val_idx, test_idx = train_test_split(val_test_idx, test_size=0.5, random_state=seed, stratify=y[val_test_idx])
         
         X_train, y_train = X[train_idx], y[train_idx]
         X_val, y_val = X[val_idx], y[val_idx]

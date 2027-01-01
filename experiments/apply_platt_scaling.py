@@ -77,8 +77,8 @@ def main():
     # Load dataset and create reproducible splits matching exp1_baseline
     df_full, X, y = load_dataset_with_df(use_cache=True)
     indices = np.arange(len(y))
-    train_idx, temp_idx = train_test_split(indices, test_size=0.30, random_state=seed, stratify=y)
-    val_idx, test_idx = train_test_split(temp_idx, test_size=0.5, random_state=seed, stratify=y[temp_idx])
+    train_idx, val_test_idx = train_test_split(indices, test_size=0.30, random_state=seed, stratify=y)
+    val_idx, test_idx = train_test_split(val_test_idx, test_size=0.5, random_state=seed, stratify=y[val_test_idx])
 
     X_train = X[train_idx]
     y_train = y[train_idx]
