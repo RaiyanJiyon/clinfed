@@ -136,88 +136,56 @@ def train_centralized_model(model_type, X_train, y_train, X_val, y_val, X_test, 
     return model, scaler, metrics
 
 
-def train_federated_model_simple(model_type, clients, X_val, y_val, X_test, y_test, 
-                                  scaler, rounds=5, seed=42):
-    """
-    Train a federated model with simple federated averaging (no DP-SGD).
-    Supports any model type that has get_weights/set_weights.
-    """
-    np.random.seed(seed)
-    
-    # Initialize global model with zero weights
+def _init_global_weights(model_type, n_features, seed):
+    """Initialize zero weights for global model"""
     if model_type == 'logistic_regression':
-        n_features = X_val.shape[1]
-        global_weights = {
+        return {
             'coef': np.zeros(n_features),
             'intercept': np.array([0.0]),
             'classes': np.array([0, 1])
         }
     elif model_type == 'mlp':
-        # Create temporary model to get weight shape
         temp_model = create_model('mlp', input_dim=31, hidden_layers=[64, 32], 
                                  epochs=1, random_state=seed)
         dummy_X = np.random.randn(10, 31)
         dummy_y = np.random.randint(0, 2, 10)
         temp_model.fit(dummy_X, dummy_y, verbose=False)
-        global_weights = temp_model.get_weights()
-        global_weights = np.zeros_like(global_weights)
+        return np.zeros_like(temp_model.get_weights())
     else:
         raise ValueError(f"Unknown model type: {model_type}")
-    
-    # Federated averaging rounds
-    round_losses = []
-    for round_num in range(rounds):
-        logger.info(f"  Federated Round {round_num + 1}/{rounds}")
-        
-        client_weights = []
-        client_sizes = []
-        
-        for unit_name, (X_client, y_client) in clients.items():
-            X_scaled = scaler.transform(X_client)
-            
-            # Train local model
-            if model_type == 'logistic_regression':
-                local_model = create_model('logistic_regression', random_state=seed)
-                local_model.fit(X_scaled, y_client)
-                weights = local_model.get_weights()
-            elif model_type == 'mlp':
-                local_model = create_model('mlp', input_dim=31, hidden_layers=[64, 32],
-                                          epochs=5, batch_size=32, learning_rate=0.001, random_state=seed)
-                local_model.fit(X_scaled, y_client, verbose=False)
-                weights = local_model.get_weights()
-            
-            client_weights.append(weights)
-            client_sizes.append(len(X_client))
-        
-        # Aggregate weights
-        if model_type == 'logistic_regression':
-            # Average coef and intercept
-            avg_coef = np.mean([w['coef'] for w in client_weights], axis=0)
-            avg_intercept = np.mean([w['intercept'] for w in client_weights], axis=0)
-            global_weights = {
-                'coef': avg_coef,
-                'intercept': avg_intercept,
-                'classes': np.array([0, 1])
-            }
-        elif model_type == 'mlp':
-            # Average weight vectors
-            avg_weights = np.mean(client_weights, axis=0)
-            global_weights = avg_weights
-        
-        round_losses.append(0.0)  # Simplified - not tracking loss per round
-    
-    # Evaluate on validation and test sets
-    X_val_scaled = scaler.transform(X_val)
-    X_test_scaled = scaler.transform(X_test)
-    
+
+
+def _train_local_client(model_type, X_scaled, y_client, seed):
+    """Train local model on client data and return weights"""
     if model_type == 'logistic_regression':
-        # Use weights directly to compute predictions
+        local_model = create_model('logistic_regression', random_state=seed)
+        local_model.fit(X_scaled, y_client)
+        return local_model.get_weights()
+    elif model_type == 'mlp':
+        local_model = create_model('mlp', input_dim=31, hidden_layers=[64, 32],
+                                  epochs=5, batch_size=32, learning_rate=0.001, random_state=seed)
+        local_model.fit(X_scaled, y_client, verbose=False)
+        return local_model.get_weights()
+
+
+def _aggregate_weights(model_type, client_weights):
+    """Aggregate client weights using federated averaging"""
+    if model_type == 'logistic_regression':
+        avg_coef = np.mean([w['coef'] for w in client_weights], axis=0)
+        avg_intercept = np.mean([w['intercept'] for w in client_weights], axis=0)
+        return {'coef': avg_coef, 'intercept': avg_intercept, 'classes': np.array([0, 1])}
+    elif model_type == 'mlp':
+        return np.mean(client_weights, axis=0)
+
+
+def _eval_global_model(model_type, global_weights, X_val_scaled, X_test_scaled, seed):
+    """Evaluate global model on val and test sets"""
+    if model_type == 'logistic_regression':
         val_logits = X_val_scaled @ global_weights['coef'] + global_weights['intercept']
         test_logits = X_test_scaled @ global_weights['coef'] + global_weights['intercept']
         val_proba = 1.0 / (1.0 + np.exp(-np.clip(val_logits, -30.0, 30.0)))
         test_proba = 1.0 / (1.0 + np.exp(-np.clip(test_logits, -30.0, 30.0)))
     elif model_type == 'mlp':
-        # Create model and set weights
         eval_model = create_model('mlp', input_dim=31, hidden_layers=[64, 32], epochs=1, random_state=seed)
         dummy_X = np.random.randn(10, 31)
         dummy_y = np.random.randint(0, 2, 10)
@@ -226,12 +194,36 @@ def train_federated_model_simple(model_type, clients, X_val, y_val, X_test, y_te
         val_proba = eval_model.predict_proba(X_val_scaled)
         test_proba = eval_model.predict_proba(X_test_scaled)
     
-    # Select threshold and evaluate
+    return val_proba, test_proba
+
+
+def train_federated_model_simple(model_type, clients, X_val, y_val, X_test, y_test, 
+                                  scaler, rounds=5, seed=42):
+    """Train federated model with simple federated averaging (no DP-SGD)"""
+    np.random.seed(seed)
+    
+    global_weights = _init_global_weights(model_type, X_val.shape[1], seed)
+    
+    for round_num in range(rounds):
+        logger.info(f"  Federated Round {round_num + 1}/{rounds}")
+        
+        client_weights = []
+        for unit_name, (X_client, y_client) in clients.items():
+            X_scaled = scaler.transform(X_client)
+            weights = _train_local_client(model_type, X_scaled, y_client, seed)
+            client_weights.append(weights)
+        
+        global_weights = _aggregate_weights(model_type, client_weights)
+    
+    X_val_scaled = scaler.transform(X_val)
+    X_test_scaled = scaler.transform(X_test)
+    val_proba, test_proba = _eval_global_model(model_type, global_weights, X_val_scaled, X_test_scaled, seed)
+    
     threshold, _ = select_recall_calibrated_threshold(y_val, val_proba)
     val_metrics = evaluate_threshold_metrics(y_val, val_proba, threshold)
     test_metrics = evaluate_threshold_metrics(y_test, test_proba, threshold)
     
-    metrics = {
+    return {
         'val_auroc': roc_auc_score(y_val, val_proba),
         'test_auroc': roc_auc_score(y_test, test_proba),
         'decision_threshold': threshold,
@@ -242,8 +234,6 @@ def train_federated_model_simple(model_type, clients, X_val, y_val, X_test, y_te
         'test_precision': test_metrics['precision'],
         'test_f2': test_metrics['f2']
     }
-    
-    return metrics
 
 
 def main():

@@ -107,16 +107,16 @@ def poison_label_flip(clean_clients, num_mal, seed):
     return poisoned
 
 
-def run_external_validation():
-    print("[1/3] True frozen external validation: MIMIC-IV -> eICU-CRD...")
+def _load_and_prep_external_data():
+    """Load MIMIC-IV and eICU-CRD datasets and extract shared features"""
     m_df = pd.read_csv("data/cache/mimic_iv_cohort.csv")
     e_df = pd.read_csv("data/cache/eicu_cohort_processed.csv")
 
     meta = {'subject_id', 'hadm_id', 'stay_id', 'first_careunit', 'hospital_expire_flag',
             'patientunitstayid', 'patient_id', 'hospitalid', 'unittype'}
     shared = sorted((set(m_df.columns) & set(e_df.columns)) - meta)
-    # Drop columns that are constant zero in MIMIC-IV
     active_shared = [c for c in shared if m_df[c].std() > 0]
+    
     print(f"  Shared features: {len(shared)}, active in MIMIC-IV: {len(active_shared)}")
     print(f"  eICU cohort: {len(e_df):,} admissions, {e_df['hospitalid'].nunique()} hospitals, mortality={e_df['hospital_expire_flag'].mean():.3%}")
 
@@ -124,9 +124,55 @@ def run_external_validation():
     ym = m_df['hospital_expire_flag'].values.astype(int)
     Xe = e_df[active_shared].fillna(0.0).values
     ye = e_df['hospital_expire_flag'].values.astype(int)
-
-    # Top 7 hospitals by volume for per-hospital AUROC range
+    
     top7 = e_df['hospitalid'].value_counts().head(7).index.tolist()
+    
+    return m_df, e_df, Xm, ym, Xe, ye, top7
+
+
+def _eval_centralized_external(s, Xm, ym, Xe, ye, tr, te):
+    """Evaluate centralized LR on external validation"""
+    sc = StandardScaler().fit(Xm[tr])
+    clf = LogisticRegression(max_iter=2000, random_state=s, class_weight='balanced').fit(sc.transform(Xm[tr]), ym[tr])
+    pe_cent = clf.predict_proba(sc.transform(Xe))[:, 1]
+    
+    return {
+        'seed': s, 'model': 'Centralized LR',
+        'eicu_auroc': float(roc_auc_score(ye, pe_cent)),
+        'eicu_auprc': float(average_precision_score(ye, pe_cent)),
+        'mimic_auroc': float(roc_auc_score(ym[te], clf.predict_proba(sc.transform(Xm[te]))[:, 1]))
+    }
+
+
+def _eval_federated_external(label, strat, s, clean, Xm, ym, Xe, ye, e_df, top7, va, te):
+    """Evaluate federated model on external validation"""
+    trnr = FederatedTrainer(clean, (Xm[va], ym[va]), (Xm[te], ym[te]),
+                            num_rounds=ROUNDS, learning_rate=0.01, use_dp=False,
+                            aggregation_strategy=strat, random_seed=s)
+    out = trnr.train()
+    w = out['final_weights']
+    
+    pe_raw = 1.0 / (1.0 + np.exp(-np.clip(trnr.scaler.transform(Xe) @ w['coef'] + w['intercept'], -30.0, 30.0)))
+    pe_cal = platt_scale(w, trnr.scaler, Xm[va], ym[va], Xe)
+    
+    rec = {
+        'seed': s, 'model': label,
+        'mimic_auroc': float(out['test_auroc']),
+        'eicu_auroc': float(roc_auc_score(ye, pe_raw)),
+        'eicu_auprc': float(average_precision_score(ye, pe_raw)),
+        'eicu_ece_mimic_platt': float(calculate_expected_calibration_error(ye, pe_cal)),
+    }
+    
+    if s == 42 and label == 'FedAvg':
+        h_aucs = [float(roc_auc_score(ye[e_df['hospitalid'] == h], pe_raw[e_df['hospitalid'] == h])) for h in top7]
+        print(f"  Seed-42 FedAvg zero-shot across top-7 eICU hospitals: min={min(h_aucs):.4f}, max={max(h_aucs):.4f}, mean={np.mean(h_aucs):.4f}")
+    
+    return rec
+
+
+def run_external_validation():
+    print("[1/3] True frozen external validation: MIMIC-IV -> eICU-CRD...")
+    m_df, e_df, Xm, ym, Xe, ye, top7 = _load_and_prep_external_data()
 
     rows = []
     for s in SEEDS:
@@ -134,39 +180,11 @@ def run_external_validation():
         tr, tmp = train_test_split(idx, test_size=0.30, random_state=s, stratify=ym)
         va, te = train_test_split(tmp, test_size=0.50, random_state=s, stratify=ym[tmp])
         clean = distribute_by_care_unit(Xm[tr], ym[tr], m_df.iloc[tr]['first_careunit'], min_patients_per_unit=100)
-        sc = StandardScaler().fit(Xm[tr])
-
-        # Centralized MIMIC-IV -> frozen eICU-CRD
-        clf = LogisticRegression(max_iter=2000, random_state=s, class_weight='balanced').fit(sc.transform(Xm[tr]), ym[tr])
-        pe_cent = clf.predict_proba(sc.transform(Xe))[:, 1]
-        rows.append({'seed': s, 'model': 'Centralized LR', 'eicu_auroc': float(roc_auc_score(ye, pe_cent)),
-                     'eicu_auprc': float(average_precision_score(ye, pe_cent)),
-                     'mimic_auroc': float(roc_auc_score(ym[te], clf.predict_proba(sc.transform(Xm[te]))[:, 1]))})
-
-        # Federated models -> frozen eICU-CRD
+        
+        rows.append(_eval_centralized_external(s, Xm, ym, Xe, ye, tr, te))
+        
         for label, strat in [('FedAvg', 'fedavg'), ('Median', 'median'), ('Krum', 'krum')]:
-            trnr = FederatedTrainer(clean, (Xm[va], ym[va]), (Xm[te], ym[te]),
-                                    num_rounds=ROUNDS, learning_rate=0.01, use_dp=False,
-                                    aggregation_strategy=strat, random_seed=s)
-            out = trnr.train()
-            w = out['final_weights']
-            # Zero-shot on ALL 131,517 eICU patients using MIMIC-IV scaler + Platt
-            pe_raw = 1.0 / (1.0 + np.exp(-np.clip(trnr.scaler.transform(Xe) @ w['coef'] + w['intercept'], -30.0, 30.0)))
-            pe_cal = platt_scale(w, trnr.scaler, Xm[va], ym[va], Xe)
-            rec = {
-                'seed': s, 'model': label,
-                'mimic_auroc': float(out['test_auroc']),
-                'eicu_auroc': float(roc_auc_score(ye, pe_raw)),
-                'eicu_auprc': float(average_precision_score(ye, pe_raw)),
-                'eicu_ece_mimic_platt': float(calculate_expected_calibration_error(ye, pe_cal)),
-            }
-            if s == 42 and label == 'FedAvg':
-                h_aucs = []
-                for h in top7:
-                    hm = (e_df['hospitalid'] == h).values
-                    h_aucs.append(float(roc_auc_score(ye[hm], pe_raw[hm])))
-                print(f"  Seed-42 FedAvg zero-shot across top-7 eICU hospitals: min={min(h_aucs):.4f}, max={max(h_aucs):.4f}, mean={np.mean(h_aucs):.4f}")
-            rows.append(rec)
+            rows.append(_eval_federated_external(label, strat, s, clean, Xm, ym, Xe, ye, e_df, top7, va, te))
 
     ext_df = pd.DataFrame(rows)
     ext_df.to_csv(OUT_DIR / "exp_external_val_frozen_mimic_to_eicu.csv", index=False)
@@ -175,13 +193,29 @@ def run_external_validation():
     return ext_df
 
 
-def run_dp_pareto_sweep():
-    print("\n[2/3] Multi-epsilon DP-utility-robustness Pareto sweep (3 seeds)...")
-    t0 = time.time()
-    df, X, y = load_dataset_with_df(use_cache=True)
-    n_k = 5967; B = 32; q = B / n_k; steps = ROUNDS * int(np.ceil(n_k / B)); delta = 1e-5
+def _run_single_dp_config(eps, sig, scen_name, cls_set, strat, s, X, y, va, te):
+    """Run single DP configuration and return metrics"""
+    use_dp = np.isfinite(eps)
+    trnr = FederatedTrainer(cls_set, (X[va], y[va]), (X[te], y[te]),
+                            num_rounds=ROUNDS, learning_rate=0.01, use_dp=use_dp,
+                            aggregation_strategy=strat, random_seed=s)
+    if use_dp:
+        trnr.privacy.sigma = sig
+    
+    out = trnr.train()
+    p_cal = platt_scale(out['final_weights'], trnr.scaler, X[va], y[va], X[te])
+    
+    return {
+        'seed': s, 'epsilon': eps, 'sigma': sig,
+        'scenario': scen_name, 'strategy': strat,
+        'auroc': float(roc_auc_score(y[te], p_cal)),
+        'brier': float(brier_score_loss(y[te], p_cal)),
+        'ece': float(calculate_expected_calibration_error(y[te], p_cal)),
+    }
 
-    # Include exact archived sigma=4.80 (~eps=0.22), plus eps=1.0, 3.0, 8.0, and inf (non-private)
+
+def _prepare_dp_configs(q, steps, delta):
+    """Prepare epsilon-sigma configurations for DP sweep"""
     configs = [
         (0.22, 4.798526),
         (1.0, find_sigma_for_eps(1.0, q, steps, delta)),
@@ -192,39 +226,56 @@ def run_dp_pareto_sweep():
     for eps, sig in configs:
         if sig > 0:
             print(f"  Target eps={eps:4.2f} -> sigma={sig:.4f} (verified RDP eps={compute_rdp_eps(q, sig, steps, delta):.4f})")
+    return configs
 
+
+def _run_dp_sweep_for_seed(s, configs, df, X, y):
+    """Run full DP sweep for one random seed"""
+    idx = np.arange(len(y))
+    tr, tmp = train_test_split(idx, test_size=0.30, random_state=s, stratify=y)
+    va, te = train_test_split(tmp, test_size=0.50, random_state=s, stratify=y[tmp])
+    clean = distribute_by_care_unit(X[tr], y[tr], df.iloc[tr]['first_careunit'], min_patients_per_unit=100)
+    lf3 = poison_label_flip(clean, 3, s)
+    
+    rows = []
+    strategies = [('FedAvg', 'fedavg'), ('Median', 'median'), ('Krum', 'krum')]
+    scenarios = [('clean', clean), ('label-flip-3', lf3)]
+    
+    for eps, sig in configs:
+        for scen_name, cls_set in scenarios:
+            for label, strat in strategies:
+                result = _run_single_dp_config(eps, sig, scen_name, cls_set, strat, s, X, y, va, te)
+                rows.append(result)
+    
+    return rows
+
+
+def run_dp_pareto_sweep():
+    print("\n[2/3] Multi-epsilon DP-utility-robustness Pareto sweep (3 seeds)...")
+    t0 = time.time()
+    df, X, y = load_dataset_with_df(use_cache=True)
+    n_k = 5967; B = 32; q = B / n_k; steps = ROUNDS * int(np.ceil(n_k / B)); delta = 1e-5
+
+    configs = _prepare_dp_configs(q, steps, delta)
+    
     rows = []
     for s in DP_SEEDS:
-        idx = np.arange(len(y))
-        tr, tmp = train_test_split(idx, test_size=0.30, random_state=s, stratify=y)
-        va, te = train_test_split(tmp, test_size=0.50, random_state=s, stratify=y[tmp])
-        clean = distribute_by_care_unit(X[tr], y[tr], df.iloc[tr]['first_careunit'], min_patients_per_unit=100)
-        lf3 = poison_label_flip(clean, 3, s)
-
-        for eps, sig in configs:
-            use_dp = np.isfinite(eps)
-            for scen_name, cls_set in [('clean', clean), ('label-flip-3', lf3)]:
-                for label, strat in [('FedAvg', 'fedavg'), ('Median', 'median'), ('Krum', 'krum')]:
-                    trnr = FederatedTrainer(cls_set, (X[va], y[va]), (X[te], y[te]),
-                                            num_rounds=ROUNDS, learning_rate=0.01, use_dp=use_dp,
-                                            aggregation_strategy=strat, random_seed=s)
-                    if use_dp:
-                        trnr.privacy.sigma = sig
-                    out = trnr.train()
-                    p_cal = platt_scale(out['final_weights'], trnr.scaler, X[va], y[va], X[te])
-                    rows.append({
-                        'seed': s, 'epsilon': eps, 'sigma': sig,
-                        'scenario': scen_name, 'strategy': label,
-                        'auroc': float(roc_auc_score(y[te], p_cal)),
-                        'brier': float(brier_score_loss(y[te], p_cal)),
-                        'ece': float(calculate_expected_calibration_error(y[te], p_cal)),
-                    })
+        seed_rows = _run_dp_sweep_for_seed(s, configs, df, X, y)
+        rows.extend(seed_rows)
         print(f"  sweep seed {s} done ({time.time()-t0:.1f}s)")
 
     sw_df = pd.DataFrame(rows)
     sw_df.to_csv(OUT_DIR / "exp_dp_pareto_sweep.csv", index=False)
 
-    # Plot 2-panel Pareto curve
+    _plot_dp_pareto_curves(sw_df)
+    
+    print("\nDP Pareto sweep summary (mean AUROC):")
+    print(sw_df.groupby(['scenario', 'epsilon', 'strategy'])['auroc'].mean().unstack().to_string())
+    return sw_df
+
+
+def _plot_dp_pareto_curves(sw_df):
+    """Generate 2-panel DP Pareto curve figure"""
     eps_vals = [0.22, 1.0, 3.0, 8.0]
     x_pos = list(range(len(eps_vals) + 1))
     x_labels = [r"$\epsilon{=}0.22$", r"$\epsilon{=}1.0$", r"$\epsilon{=}3.0$", r"$\epsilon{=}8.0$", r"$\infty$ (No DP)"]
@@ -257,9 +308,6 @@ def run_dp_pareto_sweep():
     fig.tight_layout()
     fig.savefig(PAPER_FIG_DIR / "figure_dp_pareto.pdf", bbox_inches='tight')
     plt.close(fig)
-    print("\nDP Pareto sweep summary (mean AUROC):")
-    print(sw_df.groupby(['scenario', 'epsilon', 'strategy'])['auroc'].mean().unstack().to_string())
-    return sw_df
 
 
 def run_unified_table1():
