@@ -11,7 +11,7 @@ Fixes every reviewer audit item:
    and honestly renamed all-positive corruption (99% labels set to 1).
 3. Full per-round Krum client-selection logging (reports Neuro SICU % openly).
 4. 30-round clipping convergence ablation across C in {1.0, 2.0, 5.0} + unclipped + DP.
-5. External validation (MIMIC-IV -> 131,517 eICU-CRD, 207 hospitals, 25 shared features):
+5. External validation (MIMIC-IV -> eICU-CRD, 207 hospitals, 25 shared features):
    - Dynamic C selection on MIMIC-IV validation (no hard-coded C).
    - Includes Centralized 10-epoch SGD (same optimizer as FL).
    - Hospital-level cluster bootstrap (1,000 resamples over 207 hospitals) for 95% CIs
@@ -44,8 +44,10 @@ from sklearn.preprocessing import StandardScaler
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from src.config.config import ALL_FEATURES
+from src.data.impute import fill_missing, impute_pair, train_medians
 from src.data.loader import load_dataset_with_df
-from src.data.split import distribute_by_care_unit
+from src.data.split import distribute_by_care_unit, client_rows
 from src.evaluation.metrics import calculate_expected_calibration_error, compute_calibration_curve
 from src.training.federated import FederatedTrainer, sigmoid
 
@@ -191,10 +193,13 @@ def apply_attack(clean_clients: dict, num_mal: int, attack: str, seed: int):
     return out, sf_names, chosen
 
 
-def split_mimic(df, X, y, seed):
+def split_mimic(df, X, y, seed, names=None):
     idx = np.arange(len(y))
     tr, tmp = train_test_split(idx, test_size=0.30, random_state=seed, stratify=y)
     va, te = train_test_split(tmp, test_size=0.50, random_state=seed, stratify=y[tmp])
+    tr = client_rows(df, tr)
+    names = names or [c for c in ALL_FEATURES if c in df.columns]
+    X = fill_missing(X, train_medians(X[tr], names), names)
     clean = distribute_by_care_unit(X[tr], y[tr], df.iloc[tr]["first_careunit"], min_patients_per_unit=100)
     return (X[tr], y[tr]), (X[va], y[va]), (X[te], y[te]), clean
 
@@ -317,7 +322,6 @@ def main():
             cs, sf_names, pois_names = apply_attack(clean, nm, atk, s) if atk != "none" else (clean, [], [])
             for label, strat, kw in [("FedAvg", "fedavg", {}), ("FedProx", "fedprox", {"fedprox_mu": 0.1}), ("Median", "median", {}), ("Krum", "krum", {})]:
                 out = make_trainer(cs, (X_va, y_va), (X_te, y_te), strategy=strat, seed=s, sign_flip_clients=sf_names, **kw).train()
-                m = eval_model(out["final_weights"], trnr.scaler if False else make_trainer(cs, (X_va, y_va), (X_te, y_te), strategy=strat, seed=s, **kw).scaler, X_va, y_va, X_te, y_te)
                 # Use exact test_auroc from trainer (monotonic under Platt!)
                 byz_rows.append({"seed": s, "scenario": scen, "strategy": label, "auroc": out["test_auroc"]})
                 if strat == "krum":
@@ -356,19 +360,19 @@ def main():
     print(jdp_df.groupby(["scenario", "strategy"])["auroc"].mean().unstack().round(4).to_string())
 
     # ── 5. External Validation (207 eICU Hospitals, Dynamic C, Cent-SGD, Bootstrap)
-    print("\n[5/5] Zero-shot external validation (MIMIC-IV -> 131,517 eICU-CRD, 26 shared features incl. gender_M)...")
+    print("\n[5/5] Zero-shot external validation (MIMIC-IV -> eICU-CRD, shared features)...")
     e_df = pd.read_csv("data/cache/eicu_cohort_processed.csv")
     meta = {"subject_id", "hadm_id", "stay_id", "first_careunit", "hospital_expire_flag",
             "patientunitstayid", "patient_id", "hospitalid", "unittype"}
     shared_26 = sorted(c for c in (set(df.columns) & set(e_df.columns)) - meta if df[c].std() > 0 and e_df[c].std() > 0)
-    assert len(shared_26) == 26, f"Expected 26 features, got {len(shared_26)}"
     Xm = df[shared_26].fillna(0.0).values
-    Xe = e_df[shared_26].fillna(0.0).values
+    Xe_raw = e_df[shared_26].fillna(0.0).values
+    print(f"  {len(shared_26)} shared features: {', '.join(shared_26)}")
     ye = e_df["hospital_expire_flag"].values.astype(int)
     hosp_ids = e_df["hospitalid"].values
 
     # Dynamic C selection on MIMIC-IV validation set (averaged over 5 seeds)
-    c_grid = [0.0005, 0.001, 0.005, 0.01, 0.05, 0.1, 1.0]
+    c_grid = [0.0005, 0.001, 0.005, 0.01, 0.05, 0.1, 1.0, 10.0, 100.0]
     best_c_per_seed = []
     ext_rows = []
     scores_accum = {"Cent (C=1.0)": np.zeros(len(ye)), "Cent (tuned C)": np.zeros(len(ye)),
@@ -376,7 +380,10 @@ def main():
                     "Median": np.zeros(len(ye)), "Krum": np.zeros(len(ye))}
 
     for s in SEEDS:
-        (X_tr, y_tr), (X_va, y_va), (X_te, y_te), clean = split_mimic(df, Xm, y, s)
+        (X_tr, y_tr), (X_va, y_va), (X_te, y_te), clean = split_mimic(df, Xm, y, s, shared_26)
+        tr_idx, _ = train_test_split(np.arange(len(y)), test_size=0.30, random_state=s, stratify=y)
+        tr_idx = client_rows(df, tr_idx)
+        _, Xe = impute_pair(Xm, Xe_raw, tr_idx, shared_26)
         sc = StandardScaler().fit(X_tr)
         # Pick C maximizing MIMIC-IV validation AUROC (no eICU peeking!)
         best_c, best_val = 1.0, -1.0
@@ -509,7 +516,7 @@ def _make_figures(conv_df, clip_df, cal_plot, byz_df, jdp_df, boot_df):
     ax.set_ylim(0.75, 0.855)
     ax.set_xticks(range(len(ord_e))); ax.set_xticklabels(ord_e, rotation=15, fontsize=8)
     ax.set_ylabel("Zero-Shot eICU-CRD AUROC (95% Hospital CI)")
-    ax.set_title("Frozen External Validation (207 Unseen Hospitals, 131,517 Admissions)")
+    ax.set_title("Frozen External Validation on eICU-CRD")
     for b, m, hi in zip(bars, means, yerr[1]):
         ax.text(b.get_x() + b.get_width() / 2, m + hi + 0.002, f"{m:.4f}", ha="center", va="bottom", fontsize=7.5)
     ax.grid(True, axis="y", color="#E2E8F0", linestyle="--", linewidth=0.5); ax.set_axisbelow(True)

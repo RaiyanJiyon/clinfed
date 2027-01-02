@@ -272,3 +272,8 @@ def get_client_summary(
     df_summary = pd.DataFrame(summary)
     df_summary = df_summary.sort_values('n_patients', ascending=False).reset_index(drop=True)
     return df_summary
+
+
+def client_rows(df, idx):
+    """Keep only training rows that belong to the seven federated care units."""
+    return idx[df["first_careunit"].iloc[idx].isin(PRIMARY_ICU_UNITS).to_numpy()]

@@ -29,8 +29,9 @@ from experiments.exp_clean_rebuild import (
     make_trainer,
     train_centralized_sgd,
 )
+from src.data.impute import impute_pair
 from src.data.loader import load_dataset_with_df
-from src.data.split import distribute_by_care_unit
+from src.data.split import distribute_by_care_unit, client_rows
 from src.training.federated import sigmoid
 
 logging.basicConfig(level=logging.WARNING)
@@ -56,20 +57,21 @@ def main() -> None:
         c for c in (set(df.columns) & set(e_df.columns)) - meta
         if df[c].std() > 0 and e_df[c].std() > 0
     )
-    assert len(shared_26) == 26, f"Expected 26 shared features, got {len(shared_26)}"
 
-    Xm = df[shared_26].fillna(0.0).values
-    Xe = e_df[shared_26].fillna(0.0).values
+    Xm_raw = df[shared_26].fillna(0.0).values
+    Xe_raw = e_df[shared_26].fillna(0.0).values
     ye = e_df["hospital_expire_flag"].values.astype(int)
     hosp_ids = e_df["hospitalid"].values
 
     # 1. Centralized LR regularization sweep (C in 1e-4 .. 100)
-    print("\n[1/4] Centralized LR C-sweep (5 seeds, 26 shared features incl. gender_M)...")
+    print("\n[1/4] Centralized LR C-sweep (5 seeds, shared features incl. gender_M)...")
     c_rows = []
     for C in [0.0001, 0.001, 0.01, 0.1, 1.0, 10.0, 100.0]:
         mv, ea = [], []
         for s in SEEDS:
             tr, tmp = train_test_split(np.arange(len(y)), test_size=0.30, random_state=s, stratify=y)
+            tr = client_rows(df, tr)
+            Xm, Xe = impute_pair(Xm_raw, Xe_raw, tr, shared_26)
             va, _ = train_test_split(tmp, test_size=0.50, random_state=s, stratify=y[tmp])
             sc = StandardScaler().fit(Xm[tr])
             clf = LogisticRegression(C=C, max_iter=2000, random_state=s, class_weight="balanced").fit(
@@ -92,6 +94,8 @@ def main() -> None:
     unit_scores: dict[str, list[tuple[int, float, float]]] = {}
     for s in SEEDS:
         tr, tmp = train_test_split(np.arange(len(y)), test_size=0.30, random_state=s, stratify=y)
+        tr = client_rows(df, tr)
+        Xm, Xe = impute_pair(Xm_raw, Xe_raw, tr, shared_26)
         clean = distribute_by_care_unit(Xm[tr], y[tr], df.iloc[tr]["first_careunit"], min_patients_per_unit=100)
         sc = StandardScaler().fit(Xm[tr])
         for unit, (Xc, yc) in sorted(clean.items()):
@@ -124,6 +128,8 @@ def main() -> None:
         ea = []
         for s in SEEDS:
             tr, _ = train_test_split(np.arange(len(y)), test_size=0.30, random_state=s, stratify=y)
+            tr = client_rows(df, tr)
+            Xm, Xe = impute_pair(Xm_raw, Xe_raw, tr, shared_26)
             w, sc = train_centralized_sgd(Xm[tr], y[tr], epochs=ep, batch_size=64, lr=0.05, l2_reg=1e-4, seed=s)
             auc_e = float(roc_auc_score(ye, sigmoid(sc.transform(Xe) @ w["coef"] + w["intercept"])))
             ea.append(auc_e)
@@ -131,14 +137,15 @@ def main() -> None:
         print(f"  Cent SGD epochs={ep:2d} | eICU={np.mean(ea):.4f}±{np.std(ea, ddof=1):.4f}")
     pd.DataFrame(es_rows).to_csv(OUT_DIR / "external_val_early_stopping.csv", index=False)
 
-    # 4. Causal leave-MICU-and-MICU/SICU-out test + hospital bootstrap incl. C=0.01
-    print("\n[4/4] Causal leave-two-out test & hospital bootstrap (incl. C=0.01 sensitivity)...")
-    drop_units = {"Medical Intensive Care Unit (MICU)", "Medical/Surgical Intensive Care Unit (MICU/SICU)"}
+    # 4. Post hoc leave-two-out test + hospital bootstrap incl. C=0.01
+    print("\n[4/4] Post hoc leave-two-out test & hospital bootstrap (incl. C=0.01 sensitivity)...")
+    drop_units = {row["unit"] for row in u_rows[-2:]}  # u_rows is sorted best to worst on eICU
+    print(f"  Dropping (post hoc): {sorted(drop_units)}")
     lo_res: dict[str, list[float]] = {
         "Cent LR (all 7)": [],
-        "Cent LR (no MICU/MS)": [],
+        "Cent LR (without 2 worst)": [],
         "FedAvg (all 7)": [],
-        "FedAvg (no MICU/MS)": [],
+        "FedAvg (without 2 worst)": [],
         "Median (all 7)": [],
     }
     scores = {
@@ -152,6 +159,8 @@ def main() -> None:
 
     for s in SEEDS:
         tr, tmp = train_test_split(np.arange(len(y)), test_size=0.30, random_state=s, stratify=y)
+        tr = client_rows(df, tr)
+        Xm, Xe = impute_pair(Xm_raw, Xe_raw, tr, shared_26)
         va, te = train_test_split(tmp, test_size=0.50, random_state=s, stratify=y[tmp])
         clean = distribute_by_care_unit(Xm[tr], y[tr], df.iloc[tr]["first_careunit"], min_patients_per_unit=100)
         clean_no = {k: v for k, v in clean.items() if k not in drop_units}
@@ -172,7 +181,7 @@ def main() -> None:
         y_no = np.concatenate([v[1] for v in clean_no.values()])
         sc_no = StandardScaler().fit(X_no)
         clf_no = LogisticRegression(C=1.0, max_iter=2000, random_state=s, class_weight="balanced").fit(sc_no.transform(X_no), y_no)
-        lo_res["Cent LR (no MICU/MS)"].append(float(roc_auc_score(ye, clf_no.predict_proba(sc_no.transform(Xe))[:, 1])))
+        lo_res["Cent LR (without 2 worst)"].append(float(roc_auc_score(ye, clf_no.predict_proba(sc_no.transform(Xe))[:, 1])))
 
         for name, strat in [("FedAvg", "fedavg"), ("Median", "median"), ("Krum", "krum")]:
             trnr = make_trainer(clean, (Xm[va], y[va]), (Xm[te], y[te]), strategy=strat, seed=s)
@@ -186,7 +195,7 @@ def main() -> None:
 
         trnr_no = make_trainer(clean_no, (Xm[va], y[va]), (Xm[te], y[te]), strategy="fedavg", seed=s)
         out_no = trnr_no.train()
-        lo_res["FedAvg (no MICU/MS)"].append(float(roc_auc_score(ye, trnr_no.predict_proba(out_no["final_weights"], Xe))))
+        lo_res["FedAvg (without 2 worst)"].append(float(roc_auc_score(ye, trnr_no.predict_proba(out_no["final_weights"], Xe))))
 
     lo_rows = []
     print("\nLeave-two-out results (5 seeds):")

@@ -35,19 +35,19 @@ WITH cohort_base AS (
     p.uniquepid as patient_id,
     p.hospitalid,
     p.unittype,
-    SAFE_CAST(p.age AS INT64) as age,
+    (CASE WHEN p.age = '> 89' THEN 90 ELSE SAFE_CAST(p.age AS INT64) END) as age,
     CASE WHEN UPPER(p.gender) IN ('M', 'MALE') THEN 1.0 ELSE 0.0 END as gender_M,
     CASE WHEN LOWER(p.hospitaladmitsource) LIKE '%emergency%' OR LOWER(p.hospitaladmitsource) LIKE '%direct admission%' THEN 1.0 ELSE 0.0 END as admission_emergency,
     1.0 as insurance_medicare,
     CASE WHEN p.hospitaldischargestatus = 'Expired' THEN 1 ELSE 0 END as hospital_expire_flag
   FROM `{BQ_DATASET_EICU}.patient` p
-  WHERE SAFE_CAST(p.age AS INT64) >= {COHORT_MIN_AGE}
-    AND SAFE_CAST(p.age AS INT64) IS NOT NULL
-    AND (SAFE_CAST(p.unitdischargeoffset AS INT64) - SAFE_CAST(p.hospitaladmitoffset AS INT64)) >= ({COHORT_MIN_ICU_LOS_HOURS} * 60)
+  WHERE (CASE WHEN p.age = '> 89' THEN 90 ELSE SAFE_CAST(p.age AS INT64) END) >= {COHORT_MIN_AGE}
+    AND (CASE WHEN p.age = '> 89' THEN 90 ELSE SAFE_CAST(p.age AS INT64) END) IS NOT NULL
+    AND SAFE_CAST(p.unitdischargeoffset AS INT64) >= ({COHORT_MIN_ICU_LOS_HOURS} * 60)
     AND p.hospitaldischargestatus IN ('Expired', 'Alive')
     AND p.unittype IS NOT NULL
     AND p.patientunitstayid IS NOT NULL
-  QUALIFY ROW_NUMBER() OVER (PARTITION BY p.uniquepid ORDER BY p.hospitaladmitoffset ASC) = 1
+  QUALIFY ROW_NUMBER() OVER (PARTITION BY p.uniquepid ORDER BY p.hospitaldischargeyear, p.patienthealthsystemstayid, SAFE_CAST(p.unitvisitnumber AS INT64), p.patientunitstayid) = 1
 ),
 -- Heart Rate (from vitalperiodic.heartrate)
 hr_24h AS (
@@ -65,24 +65,32 @@ hr_24h AS (
 -- Systolic BP (from vitalperiodic.systemicsystolic)
 sbp_24h AS (
   SELECT p.patientunitstayid,
-    ROUND(AVG(v.systemicsystolic), 2) as sbp_mean,
-    ROUND(MIN(v.systemicsystolic), 2) as sbp_min
-  FROM `{BQ_DATASET_EICU}.vitalperiodic` v
+    ROUND(AVG(v.val), 2) as sbp_mean,
+    ROUND(MIN(v.val), 2) as sbp_min
+  FROM (
+    SELECT patientunitstayid, observationoffset, systemicsystolic AS val FROM `{BQ_DATASET_EICU}.vitalperiodic`
+    UNION ALL
+    SELECT patientunitstayid, observationoffset, noninvasivesystolic AS val FROM `{BQ_DATASET_EICU}.vitalaperiodic`
+  ) v
   JOIN cohort_base p USING(patientunitstayid)
-  WHERE v.systemicsystolic IS NOT NULL
-    AND v.systemicsystolic BETWEEN 0 AND 400
+  WHERE v.val IS NOT NULL
+    AND v.val BETWEEN 0 AND 400
     AND v.observationoffset BETWEEN 0 AND 1440
   GROUP BY p.patientunitstayid
 ),
 -- Mean Arterial Pressure (from vitalperiodic.systemicmean)
 mbp_24h AS (
   SELECT p.patientunitstayid,
-    ROUND(AVG(v.systemicmean), 2) as mbp_mean,
-    ROUND(MIN(v.systemicmean), 2) as mbp_min
-  FROM `{BQ_DATASET_EICU}.vitalperiodic` v
+    ROUND(AVG(v.val), 2) as mbp_mean,
+    ROUND(MIN(v.val), 2) as mbp_min
+  FROM (
+    SELECT patientunitstayid, observationoffset, systemicmean AS val FROM `{BQ_DATASET_EICU}.vitalperiodic`
+    UNION ALL
+    SELECT patientunitstayid, observationoffset, noninvasivemean AS val FROM `{BQ_DATASET_EICU}.vitalaperiodic`
+  ) v
   JOIN cohort_base p USING(patientunitstayid)
-  WHERE v.systemicmean IS NOT NULL
-    AND v.systemicmean BETWEEN 0 AND 300
+  WHERE v.val IS NOT NULL
+    AND v.val BETWEEN 0 AND 300
     AND v.observationoffset BETWEEN 0 AND 1440
   GROUP BY p.patientunitstayid
 ),
@@ -128,7 +136,7 @@ creatinine_24h AS (
     ROUND(MAX(l.labresult), 2) as creatinine_max
   FROM `{BQ_DATASET_EICU}.lab` l
   JOIN cohort_base p USING(patientunitstayid)
-  WHERE LOWER(l.labname) LIKE '%creatinine%'
+  WHERE LOWER(l.labname) IN ('creatinine')
     AND l.labresult IS NOT NULL
     AND l.labresult BETWEEN 0 AND 10
     AND l.labresultoffset BETWEEN 0 AND 1440
@@ -140,7 +148,7 @@ bun_24h AS (
     ROUND(MAX(l.labresult), 2) as bun_max
   FROM `{BQ_DATASET_EICU}.lab` l
   JOIN cohort_base p USING(patientunitstayid)
-  WHERE (LOWER(l.labname) LIKE '%bun%' OR LOWER(l.labname) LIKE '%urea%nitrogen%')
+  WHERE LOWER(l.labname) IN ('bun')
     AND l.labresult IS NOT NULL
     AND l.labresult BETWEEN 0 AND 200
     AND l.labresultoffset BETWEEN 0 AND 1440
@@ -153,7 +161,7 @@ sodium_24h AS (
     ROUND(MAX(l.labresult), 2) as sodium_max
   FROM `{BQ_DATASET_EICU}.lab` l
   JOIN cohort_base p USING(patientunitstayid)
-  WHERE LOWER(l.labname) LIKE '%sodium%'
+  WHERE LOWER(l.labname) IN ('sodium')
     AND l.labresult IS NOT NULL
     AND l.labresult BETWEEN 100 AND 160
     AND l.labresultoffset BETWEEN 0 AND 1440
@@ -165,7 +173,7 @@ potassium_24h AS (
     ROUND(MAX(l.labresult), 2) as potassium_max
   FROM `{BQ_DATASET_EICU}.lab` l
   JOIN cohort_base p USING(patientunitstayid)
-  WHERE LOWER(l.labname) LIKE '%potassium%'
+  WHERE LOWER(l.labname) IN ('potassium')
     AND l.labresult IS NOT NULL
     AND l.labresult BETWEEN 0 AND 10
     AND l.labresultoffset BETWEEN 0 AND 1440
@@ -177,9 +185,7 @@ bicarbonate_24h AS (
     ROUND(MIN(l.labresult), 2) as bicarbonate_min
   FROM `{BQ_DATASET_EICU}.lab` l
   JOIN cohort_base p USING(patientunitstayid)
-  WHERE (LOWER(l.labname) LIKE '%bicarbonate%' 
-    OR LOWER(l.labname) LIKE '%total co2%'
-    OR LOWER(l.labname) LIKE '%hco3%')
+  WHERE LOWER(l.labname) IN ('bicarbonate', 'hco3', 'total co2')
     AND l.labresult IS NOT NULL
     AND l.labresult BETWEEN 0 AND 60
     AND l.labresultoffset BETWEEN 0 AND 1440
@@ -191,7 +197,7 @@ hemoglobin_24h AS (
     ROUND(MIN(l.labresult), 2) as hemoglobin_min
   FROM `{BQ_DATASET_EICU}.lab` l
   JOIN cohort_base p USING(patientunitstayid)
-  WHERE LOWER(l.labname) LIKE '%hemoglobin%'
+  WHERE LOWER(l.labname) IN ('hgb')
     AND l.labresult IS NOT NULL
     AND l.labresult BETWEEN 0 AND 20
     AND l.labresultoffset BETWEEN 0 AND 1440
@@ -203,9 +209,7 @@ wbc_24h AS (
     ROUND(MAX(l.labresult), 2) as wbc_max
   FROM `{BQ_DATASET_EICU}.lab` l
   JOIN cohort_base p USING(patientunitstayid)
-  WHERE (LOWER(l.labname) LIKE '%wbc%' 
-    OR LOWER(l.labname) LIKE '%white blood cell%'
-    OR LOWER(l.labname) = 'wbc')
+  WHERE LOWER(l.labname) IN ('wbc x 1000')
     AND l.labresult IS NOT NULL
     AND l.labresult BETWEEN 0 AND 500
     AND l.labresultoffset BETWEEN 0 AND 1440
@@ -217,7 +221,7 @@ platelets_24h AS (
     ROUND(MIN(l.labresult), 2) as platelet_min
   FROM `{BQ_DATASET_EICU}.lab` l
   JOIN cohort_base p USING(patientunitstayid)
-  WHERE LOWER(l.labname) LIKE '%platelet%'
+  WHERE LOWER(l.labname) IN ('platelets x 1000')
     AND l.labresult IS NOT NULL
     AND l.labresult BETWEEN 0 AND 1000
     AND l.labresultoffset BETWEEN 0 AND 1440
@@ -229,7 +233,7 @@ lactate_24h AS (
     ROUND(MAX(l.labresult), 2) as lactate_max
   FROM `{BQ_DATASET_EICU}.lab` l
   JOIN cohort_base p USING(patientunitstayid)
-  WHERE LOWER(l.labname) LIKE '%lactate%'
+  WHERE LOWER(l.labname) IN ('lactate')
     AND l.labresult IS NOT NULL
     AND l.labresult BETWEEN 0 AND 50
     AND l.labresultoffset BETWEEN 0 AND 1440
@@ -241,8 +245,7 @@ bilirubin_24h AS (
     ROUND(MAX(l.labresult), 2) as bilirubin_total_max
   FROM `{BQ_DATASET_EICU}.lab` l
   JOIN cohort_base p USING(patientunitstayid)
-  WHERE LOWER(l.labname) LIKE '%bilirubin%'
-    AND NOT LOWER(l.labname) LIKE '%direct%'
+  WHERE LOWER(l.labname) IN ('total bilirubin')
     AND l.labresult IS NOT NULL
     AND l.labresult BETWEEN 0 AND 50
     AND l.labresultoffset BETWEEN 0 AND 1440
@@ -254,7 +257,7 @@ inr_24h AS (
     ROUND(MAX(l.labresult), 2) as inr_max
   FROM `{BQ_DATASET_EICU}.lab` l
   JOIN cohort_base p USING(patientunitstayid)
-  WHERE LOWER(l.labname) LIKE '%inr%'
+  WHERE LOWER(l.labname) IN ('pt - inr')
     AND l.labresult IS NOT NULL
     AND l.labresult BETWEEN 0 AND 20
     AND l.labresultoffset BETWEEN 0 AND 1440
@@ -266,7 +269,7 @@ albumin_24h AS (
     ROUND(MIN(l.labresult), 2) as albumin_min
   FROM `{BQ_DATASET_EICU}.lab` l
   JOIN cohort_base p USING(patientunitstayid)
-  WHERE LOWER(l.labname) LIKE '%albumin%'
+  WHERE LOWER(l.labname) IN ('albumin')
     AND l.labresult IS NOT NULL
     AND l.labresult BETWEEN 0 AND 10
     AND l.labresultoffset BETWEEN 0 AND 1440
@@ -278,9 +281,7 @@ glucose_24h AS (
     ROUND(AVG(l.labresult), 2) as glucose_mean
   FROM `{BQ_DATASET_EICU}.lab` l
   JOIN cohort_base p USING(patientunitstayid)
-  WHERE (LOWER(l.labname) LIKE '%glucose%'
-    OR LOWER(l.labname) LIKE '%sugar%'
-    OR LOWER(l.labname) = 'glucose')
+  WHERE LOWER(l.labname) IN ('glucose', 'bedside glucose')
     AND l.labresult IS NOT NULL
     AND l.labresult BETWEEN 0 AND 1000
     AND l.labresultoffset BETWEEN 0 AND 1440

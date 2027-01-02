@@ -106,10 +106,11 @@ FEATURES_HIGH_MISSINGNESS = {
 def apply_clinical_clipping(df, feature_name, valid_range):
     """Apply clinical range clipping to a feature"""
     min_val, max_val = valid_range
-    invalid_before = ((df[feature_name] < min_val) | (df[feature_name] > max_val)).sum()
+    invalid = (df[feature_name] != 0) & ((df[feature_name] < min_val) | (df[feature_name] > max_val))  # 0 = missing
+    invalid_before = invalid.sum()
     
     if invalid_before > 0:
-        df[feature_name] = df[feature_name].clip(min_val, max_val)
+        df.loc[invalid, feature_name] = df.loc[invalid, feature_name].clip(min_val, max_val)
         logger.debug(f"  {feature_name}: clipped {invalid_before} out-of-range values")
     
     return df
@@ -168,8 +169,7 @@ def preprocess_eicu_cohort(df_raw):
             missing_per_feature[feature] = missing_pct
             
             if missing_pct > 0.80:
-                logger.warning(f"  {feature}: {missing_pct*100:.1f}% missing → dropping")
-                df = df.drop(columns=[feature])
+                logger.warning(f"  {feature}: {missing_pct*100:.1f}% missing (keeping)")
             elif missing_pct > 0.50:
                 logger.warning(f"  {feature}: {missing_pct*100:.1f}% missing (keeping)")
             elif missing_pct > 0.10:

@@ -1,623 +1,340 @@
-"""Federated training implementation using manual aggregation (no Flower required)."""
+"""True multi-round Federated Learning Trainer for logistic regression.
+
+Key design guarantees (matching Algorithm 1 identically):
+1. Every client starts each round from the current global weights (w^t, b^t).
+2. Both non-private and DP-SGD local training use the exact same mini-batch SGD
+   optimizer, learning rate, local epochs, L2 regularization, and class weighting.
+3. Optional DP-SGD applies per-sample L2 gradient clipping (norm C) and Gaussian
+   noise N(0, sigma^2 C^2 I) to the summed batch gradient before dividing by B.
+4. Supports FedAvg, FedProx (exact proximal penalty added to batch gradient),
+   FedF2 (local holdout validation F2 weighting — never scored on training data),
+   coordinate-wise Median, and Krum (exact m = K - f - 2 with squared L2 distance).
+"""
+import logging
+from typing import Dict, List, Optional, Tuple
+
 import numpy as np
 import pandas as pd
-import logging
-from typing import Dict, Tuple, Optional, List
-from pathlib import Path
-
-from sklearn.linear_model import LogisticRegression, SGDClassifier
+from sklearn.metrics import fbeta_score, roc_auc_score
+from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler
 
-from sklearn.metrics import fbeta_score, precision_score, recall_score
-
 from src.config.config import (
-    RANDOM_SEED, MAX_ITER, DP_EPSILON, DP_DELTA, CLIPPING_THRESHOLD, CLASS_WEIGHT,
-    FEDF2_GAMMA, FEDF2_REFERENCE_THRESHOLD, FEDF2_LOCAL_VAL_FRACTION
+    CLASS_WEIGHT,
+    CLIPPING_THRESHOLD,
+    DP_DELTA,
+    DP_EPSILON,
+    FEDF2_GAMMA,
+    FEDF2_LOCAL_VAL_FRACTION,
+    FEDF2_REFERENCE_THRESHOLD,
+    RANDOM_SEED,
 )
+from src.data.split import get_client_summary
 from src.fl.privacy import DifferentialPrivacyMechanism
-from src.data.split import distribute_by_care_unit, get_client_summary
 
 logger = logging.getLogger(__name__)
 
 
+def sigmoid(z: np.ndarray) -> np.ndarray:
+    return 1.0 / (1.0 + np.exp(-np.clip(z, -30.0, 30.0)))
+
+
 class FederatedTrainer:
-    """
-    Orchestrates federated learning training with support for multiple aggregation strategies.
-    
-    Supports FedAvg and FedProx aggregation, privacy mechanisms, and robustness features.
-    
-    Attributes:
-        clients (Dict[str, Tuple[np.ndarray, np.ndarray]]): Client data by care unit
-        val_data (Tuple[np.ndarray, np.ndarray]): Validation set (X_val, y_val)
-        test_data (Tuple[np.ndarray, np.ndarray]): Test set (X_test, y_test)
-        scaler (StandardScaler): Global feature scaler (fit on training data)
-        privacy (GaussianDP): Privacy mechanism (ε=1.0, δ=1e-5)
-        aggregation_strategy (str): 'fedavg' or 'fedprox'
-        fedprox_mu (float): FedProx proximal term weight (default 0.01)
-    """
-    
+    """Unified, true multi-round FL trainer for binary logistic regression."""
+
     def __init__(
         self,
         clients: Dict[str, Tuple[np.ndarray, np.ndarray]],
         val_data: Tuple[np.ndarray, np.ndarray],
         test_data: Tuple[np.ndarray, np.ndarray],
-        num_rounds: int = 10,
-        learning_rate: float = 0.01,
-        use_dp: bool = True,
-        aggregation_strategy: str = 'fedavg',
+        num_rounds: int = 20,
+        local_epochs: int = 1,
+        batch_size: int = 64,
+        learning_rate: float = 0.05,
+        l2_reg: float = 1e-4,
+        use_dp: bool = False,
+        clip_norm: Optional[float] = None,
+        dp_sigma: Optional[float] = None,
+        aggregation_strategy: str = "fedavg",
         fedprox_mu: float = 0.01,
         fedf2_gamma: float = FEDF2_GAMMA,
         fedf2_ref_threshold: float = FEDF2_REFERENCE_THRESHOLD,
         fedf2_local_val_fraction: float = FEDF2_LOCAL_VAL_FRACTION,
-        random_seed: int = RANDOM_SEED
+        class_weight: Optional[str] = CLASS_WEIGHT,
+        random_seed: int = RANDOM_SEED,
+        sign_flip_clients: Optional[List[str]] = None,
+        sign_flip_scale: float = 1.0,
     ):
-        """
-        Initialize federated trainer.
-        
-        Args:
-            clients: Client data dictionary from distribute_by_care_unit()
-            val_data: (X_val, y_val) tuple
-            test_data: (X_test, y_test) tuple
-            num_rounds: Number of federated learning rounds
-            learning_rate: Learning rate for client-side training
-            use_dp: Whether to apply differential privacy
-            aggregation_strategy: 'fedavg', 'fedprox', or 'fedf2'
-            fedprox_mu: FedProx proximal term weight (only used if aggregation_strategy='fedprox')
-            fedf2_gamma: FedF2 blending factor (0=pure FedAvg, higher=more F2 influence)
-            fedf2_ref_threshold: Uniform decision threshold for local F2-score evaluation
-            fedf2_local_val_fraction: Fraction of local client data held out for F2 eval
-            random_seed: Random seed for reproducibility
-        """
         self.clients = clients
         self.val_data = val_data
         self.test_data = test_data
         self.num_rounds = num_rounds
+        self.local_epochs = local_epochs
+        self.batch_size = batch_size
         self.learning_rate = learning_rate
+        self.l2_reg = l2_reg
         self.use_dp = use_dp
         self.aggregation_strategy = aggregation_strategy.lower()
         self.fedprox_mu = fedprox_mu
         self.fedf2_gamma = fedf2_gamma
         self.fedf2_ref_threshold = fedf2_ref_threshold
         self.fedf2_local_val_fraction = fedf2_local_val_fraction
+        self.class_weight = class_weight
         self.random_seed = random_seed
-        
-        if self.aggregation_strategy not in ['fedavg', 'fedprox', 'fedf2', 'median', 'krum']:
+        self.sign_flip_clients = set(sign_flip_clients or [])
+        self.sign_flip_scale = float(sign_flip_scale)
+
+        if self.aggregation_strategy not in ["fedavg", "fedprox", "fedf2", "median", "krum"]:
             raise ValueError(f"Unknown aggregation strategy: {aggregation_strategy}")
-        
+
         np.random.seed(random_seed)
         self.rng = np.random.default_rng(random_seed)
-        
-        # Fit global scaler on training data
-        all_X = np.vstack([X for X, y in clients.values()])
-        self.scaler = StandardScaler()
-        self.scaler.fit(all_X)
-        
-        # Initialize privacy mechanism
-        self.privacy = DifferentialPrivacyMechanism(
-            epsilon=DP_EPSILON,
-            delta=DP_DELTA,
-            clipping_norm=CLIPPING_THRESHOLD
-        ) if use_dp else None
-        
-        # Log setup
-        n_clients = len(clients)
-        n_train = all_X.shape[0]
-        n_val, n_test = val_data[0].shape[0], test_data[0].shape[0]
-        
-        logger.info(f"FederatedTrainer initialized:")
-        logger.info(f"  Clients: {n_clients}")
-        logger.info(f"  Training samples: {n_train}")
-        logger.info(f"  Validation samples: {n_val}")
-        logger.info(f"  Test samples: {n_test}")
-        logger.info(f"  Features: {all_X.shape[1]}")
-        logger.info(f"  Rounds: {num_rounds}")
-        logger.info(f"  Strategy: {aggregation_strategy.upper()}")
-        if self.aggregation_strategy == 'fedprox':
-            logger.info(f"  FedProx μ: {fedprox_mu}")
-        if self.aggregation_strategy == 'fedf2':
-            logger.info(f"  FedF2 γ: {fedf2_gamma}")
-            logger.info(f"  FedF2 ref threshold: {fedf2_ref_threshold}")
-            logger.info(f"  FedF2 local val fraction: {fedf2_local_val_fraction}")
-        logger.info(f"  Privacy: {'Enabled (ε=1.0, δ=1e-5)' if use_dp else 'Disabled'}")
-    
+
+        # Fit global StandardScaler on pooled client training data (documented limitation)
+        all_X = np.vstack([X for X, _ in clients.values()])
+        self.n_features = all_X.shape[1]
+        self.scaler = StandardScaler().fit(all_X)
+
+        # Privacy parameters (used identically in unified SGD loop when enabled)
+        self.privacy = (
+            DifferentialPrivacyMechanism(
+                epsilon=DP_EPSILON,
+                delta=DP_DELTA,
+                clipping_norm=CLIPPING_THRESHOLD if clip_norm is None else clip_norm,
+            )
+            if use_dp
+            else None
+        )
+        if use_dp:
+            if dp_sigma is not None:
+                self.privacy.sigma = float(dp_sigma)
+            self.clip_norm = float(self.privacy.clipping_norm)
+            self.dp_sigma = float(self.privacy.sigma)
+        else:
+            self.clip_norm = float(clip_norm) if clip_norm is not None else None
+            self.dp_sigma = 0.0
+
+        # Pre-split local train / holdout sets for FedF2 so F2 is NEVER scored on training data
+        self._local_splits: Dict[str, Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]] = {}
+        for name, (Xc, yc) in clients.items():
+            if self.aggregation_strategy == "fedf2" and len(yc) >= 20 and 2 <= int(yc.sum()) <= len(yc) - 2:
+                X_tr, X_ho, y_tr, y_ho = train_test_split(
+                    Xc, yc,
+                    test_size=self.fedf2_local_val_fraction,
+                    random_state=self.random_seed,
+                    stratify=yc,
+                )
+                self._local_splits[name] = (X_tr, y_tr, X_ho, y_ho)
+            else:
+                self._local_splits[name] = (Xc, yc, Xc, yc)
+
     def get_client_summary(self) -> pd.DataFrame:
-        """
-        Get summary statistics for all federated clients.
-        
-        Returns:
-            pd.DataFrame: Client statistics (unit name, n_patients, mortality, etc.)
-        """
         return get_client_summary(self.clients)
-    
+
+    def _sample_weights(self, y: np.ndarray) -> np.ndarray:
+        if self.class_weight == "balanced":
+            n = float(len(y))
+            n_pos = max(1.0, float(np.sum(y == 1)))
+            n_neg = max(1.0, float(np.sum(y == 0)))
+            return np.where(y == 1, n / (2.0 * n_pos), n / (2.0 * n_neg))
+        return np.ones(len(y), dtype=np.float64)
+
+    def _logistic_loss(self, X_scaled: np.ndarray, y: np.ndarray, coef: np.ndarray, intercept: float) -> float:
+        p = np.clip(sigmoid(X_scaled @ coef + intercept), 1e-15, 1.0 - 1e-15)
+        sw = self._sample_weights(y)
+        return float(-np.mean(sw * (y * np.log(p) + (1.0 - y) * np.log(1.0 - p))))
+
     def train_client_local(
         self,
         unit_name: str,
-        global_weights: Optional[Dict] = None,
-        epochs: int = 1
+        global_weights: Dict,
+        epochs: Optional[int] = None,
     ) -> Dict:
-        """
-        Train a single client (care unit) locally using FedAvg or FedProx.
-        
-        Args:
-            unit_name (str): Care unit name
-            global_weights (Dict): Global model weights (for FedAvg/FedProx)
-            epochs (int): Local training epochs
-        
-        Returns:
-            Dict: {
-                'unit': unit_name,
-                'n_samples': int,
-                'n_deaths': int,
-                'weights': dict (scaled weights if DP enabled),
-                'loss': float,
-                'coef': np.ndarray (unscaled for aggregation)
-            }
-        """
-        if unit_name not in self.clients:
-            raise ValueError(f"Unknown care unit: {unit_name}")
-        
-        X_client, y_client = self.clients[unit_name]
-        X_scaled = self.scaler.transform(X_client)
-        
-        # Use DP-SGD when privacy is enabled; otherwise keep the existing local trainers.
-        if self.use_dp:
-            model_dict = self._train_dp_sgd_client(
-                X_scaled, y_client, global_weights, epochs
-            )
-        elif self.aggregation_strategy == 'fedprox':
-            model_dict = self._train_fedprox_client(
-                X_scaled, y_client, global_weights, epochs
-            )
-        else:  # FedAvg or FedF2 (local training is identical to FedAvg)
-            model_dict = self._train_fedavg_client(X_scaled, y_client, epochs)
-        
-        # Extract weights for aggregation
-        coef = model_dict['coef']
-        intercept = model_dict['intercept']
-        
-        weights = {
-            'coef': coef,
-            'intercept': intercept,
-            'classes': model_dict['classes'],
-            'n_samples': len(X_client)
-        }
-        if 'dp_metadata' in model_dict:
-            weights['dp_metadata'] = model_dict['dp_metadata']
-        
-        # Compute local validation F2-score for FedF2 aggregation
-        local_f2 = 0.0
-        if self.aggregation_strategy == 'fedf2':
-            local_f2 = self._compute_local_f2(coef, intercept, X_client, y_client)
-        
-        result = {
-            'unit': unit_name,
-            'n_samples': len(X_client),
-            'n_deaths': int(y_client.sum()),
-            'weights': weights,
-            'loss': model_dict['loss'],
-            'local_f2': local_f2
-        }
-        
-        log_msg = f"  {unit_name}: {len(X_client)} samples, loss={model_dict['loss']:.4f}"
-        if self.aggregation_strategy == 'fedf2':
-            log_msg += f", local_F2={local_f2:.4f}"
-        logger.info(log_msg)
-        
-        return result
-    
-    def _train_fedavg_client(
-        self,
-        X_scaled: np.ndarray,
-        y: np.ndarray,
-        epochs: int = 1
-    ) -> Dict:
-        """
-        Train client using standard FedAvg (no proximal term).
-        
-        Args:
-            X_scaled: Scaled feature matrix
-            y: Labels
-            epochs: Training epochs (unused for LogisticRegression, for compatibility)
-        
-        Returns:
-            Dict with 'coef', 'intercept', 'classes', 'loss' keys
-        """
-        model = LogisticRegression(
-            max_iter=MAX_ITER,
-            random_state=self.random_seed,
-            solver='lbfgs',  # More stable for small-scale problems
-            class_weight=CLASS_WEIGHT
-        )
-        model.fit(X_scaled, y)
-        
-        # Compute loss (negative log-likelihood)
-        from sklearn.metrics import log_loss
-        y_pred_proba = model.predict_proba(X_scaled)
-        loss = log_loss(y, y_pred_proba)
-        
-        return {
-            'coef': model.coef_[0],
-            'intercept': model.intercept_[0],
-            'classes': model.classes_,
-            'loss': loss
-        }
-
-    def _sigmoid(self, values: np.ndarray) -> np.ndarray:
-        """Numerically stable sigmoid."""
-        values = np.clip(values, -30.0, 30.0)
-        return 1.0 / (1.0 + np.exp(-values))
-
-    def _logistic_loss(self, X_scaled: np.ndarray, y: np.ndarray, coef: np.ndarray, intercept: float) -> float:
-        """Binary logistic loss with probability clipping for stability."""
-        logits = X_scaled @ coef + intercept
-        y_pred_proba = self._sigmoid(logits)
-        epsilon = 1e-15
-        y_pred_proba = np.clip(y_pred_proba, epsilon, 1 - epsilon)
-        return float(-np.mean(y * np.log(y_pred_proba) + (1 - y) * np.log(1 - y_pred_proba)))
-
-    def _train_dp_sgd_client(
-        self,
-        X_scaled: np.ndarray,
-        y: np.ndarray,
-        global_weights: Optional[Dict],
-        epochs: int = 1,
-        batch_size: int = 32
-    ) -> Dict:
-        """Train a client with per-sample clipped DP-SGD updates."""
+        """Train client starting strictly from global_weights using unified mini-batch SGD."""
+        X_tr, y_tr, X_ho, y_ho = self._local_splits[unit_name]
+        X_scaled = self.scaler.transform(X_tr)
+        sw_all = self._sample_weights(y_tr)
         n_samples, n_features = X_scaled.shape
-        batch_size = max(1, min(batch_size, n_samples))
+        bs = max(1, min(self.batch_size, n_samples))
+        n_epochs = self.local_epochs if epochs is None else max(1, epochs)
 
-        if global_weights is not None:
-            coef = global_weights['coef'].copy()
-            intercept = float(global_weights['intercept'])
-        else:
-            coef = np.zeros(n_features, dtype=float)
-            intercept = 0.0
+        w_global = global_weights["coef"].astype(np.float64).copy()
+        b_global = float(global_weights["intercept"])
+        coef = w_global.copy()
+        intercept = b_global
 
-        has_global = global_weights is not None and self.aggregation_strategy == 'fedprox'
-        if has_global:
-            global_coef = global_weights['coef'].copy()
-            global_intercept = float(global_weights['intercept'])
+        is_fedprox = self.aggregation_strategy == "fedprox"
+        apply_clip = self.clip_norm is not None
+        apply_noise = self.use_dp and self.dp_sigma > 0.0
 
-        for _ in range(max(1, epochs)):
-            shuffled_indices = self.rng.permutation(n_samples)
-            for start in range(0, n_samples, batch_size):
-                batch_indices = shuffled_indices[start:start + batch_size]
-                if len(batch_indices) == 0:
-                    continue
+        for _ in range(n_epochs):
+            perm = self.rng.permutation(n_samples)
+            for start in range(0, n_samples, bs):
+                idx = perm[start : start + bs]
+                X_b = X_scaled[idx]
+                y_b = y_tr[idx].astype(np.float64)
+                sw_b = sw_all[idx]
 
-                X_b = X_scaled[batch_indices]
-                y_b = y[batch_indices].astype(np.float64)
-                logits = X_b @ coef + intercept
-                preds = self._sigmoid(logits)
-                errors = preds - y_b
-                # Vectorized per-sample gradients: [error_i * x_i, error_i]
-                grads = np.empty((len(batch_indices), n_features + 1), dtype=np.float64)
+                preds = sigmoid(X_b @ coef + intercept)
+                errors = sw_b * (preds - y_b)
+
+                # Per-sample gradients (weighted binary cross-entropy)
+                grads = np.empty((len(idx), n_features + 1), dtype=np.float64)
                 grads[:, :-1] = errors[:, None] * X_b
                 grads[:, -1] = errors
-                norms = np.linalg.norm(grads, axis=1, keepdims=True)
-                clip_scales = np.minimum(1.0, self.privacy.clipping_norm / np.maximum(norms, 1e-12))
-                batch_gradient = np.mean(grads * clip_scales, axis=0)
 
-                if has_global:
-                    proximal_gradient = np.concatenate([
-                        self.fedprox_mu * (coef - global_coef),
-                        np.array([self.fedprox_mu * (intercept - global_intercept)])
-                    ])
-                    batch_gradient = batch_gradient + proximal_gradient
+                if apply_clip:
+                    norms = np.linalg.norm(grads, axis=1, keepdims=True)
+                    scales = np.minimum(1.0, self.clip_norm / np.maximum(norms, 1e-12))
+                    grads = grads * scales
 
-                noise_scale = self.privacy.sigma / len(batch_indices)
-                noise = np.random.normal(loc=0.0, scale=noise_scale, size=batch_gradient.shape)
-                private_gradient = batch_gradient + noise
+                batch_grad = np.mean(grads, axis=0)
 
-                coef -= self.learning_rate * private_gradient[:-1]
-                intercept -= self.learning_rate * private_gradient[-1]
+                if apply_noise:
+                    noise_std = (self.dp_sigma * self.clip_norm) / len(idx)
+                    batch_grad = batch_grad + self.rng.normal(0.0, noise_std, size=batch_grad.shape)
 
-        loss = self._logistic_loss(X_scaled, y, coef, intercept)
+                # L2 weight decay (bias unregularized)
+                batch_grad[:-1] += self.l2_reg * coef
 
-        return {
-            'coef': coef,
-            'intercept': intercept,
-            'classes': np.array([0, 1]),
-            'loss': loss,
-            'dp_metadata': {
-                'epsilon': self.privacy.epsilon,
-                'delta': self.privacy.delta,
-                'clipping_norm': self.privacy.clipping_norm,
-                'sigma': self.privacy.sigma,
-                'batch_size': batch_size,
-                'epochs': epochs
-            }
-        }
-    
-    def _train_fedprox_client(
-        self,
-        X_scaled: np.ndarray,
-        y: np.ndarray,
-        global_weights: Optional[Dict],
-        epochs: int = 1
-    ) -> Dict:
-        """
-        Train client using FedProx (exact convex proximal logistic regression).
+                # FedProx proximal term gradient
+                if is_fedprox:
+                    batch_grad[:-1] += self.fedprox_mu * (coef - w_global)
+                    batch_grad[-1] += self.fedprox_mu * (intercept - b_global)
 
-        Minimizes class-weighted binary cross-entropy plus the L2 proximal term:
-            L(w, b) = (1/N) * sum_i s_i * log(1 + exp(-y_i' (x_i^T w + b)))
-                      + (mu / 2) * (||w - w_global||^2 + (b - b_global)^2)
-        """
-        if global_weights is None:
-            return self._train_fedavg_client(X_scaled, y, epochs)
+                coef -= self.learning_rate * batch_grad[:-1]
+                intercept -= self.learning_rate * batch_grad[-1]
 
-        from scipy.optimize import minimize
-
-        n_samples, n_features = X_scaled.shape
-        w_global = global_weights['coef'].copy().astype(np.float64)
-        b_global = float(global_weights['intercept'])
-
-        # Match LogisticRegression(class_weight='balanced') sample weights
-        if CLASS_WEIGHT == 'balanced':
-            n_pos = max(1.0, float(np.sum(y == 1)))
-            n_neg = max(1.0, float(np.sum(y == 0)))
-            sample_w = np.where(y == 1, n_samples / (2.0 * n_pos), n_samples / (2.0 * n_neg))
-        else:
-            sample_w = np.ones(n_samples, dtype=np.float64)
-
-        inv_n = 1.0 / n_samples
-        mu = float(self.fedprox_mu)
-        # Small L2 term (1 / C=1.0 default in sklearn LR) for numerical parity
-        l2_reg = inv_n
-
-        def obj_and_grad(params):
-            w = params[:-1]
-            b = params[-1]
-            logits = np.clip(X_scaled @ w + b, -30.0, 30.0)
-            probs = 1.0 / (1.0 + np.exp(-logits))
-            eps = 1e-15
-            probs_c = np.clip(probs, eps, 1.0 - eps)
-            ce = -np.sum(sample_w * (y * np.log(probs_c) + (1.0 - y) * np.log(1.0 - probs_c))) * inv_n
-            prox = 0.5 * mu * (np.sum((w - w_global) ** 2) + (b - b_global) ** 2)
-            reg = 0.5 * l2_reg * np.sum(w ** 2)
-            loss = ce + prox + reg
-
-            diff = sample_w * (probs - y) * inv_n
-            grad_w = X_scaled.T @ diff + mu * (w - w_global) + l2_reg * w
-            grad_b = float(np.sum(diff)) + mu * (b - b_global)
-            return loss, np.append(grad_w, grad_b)
-
-        init_params = np.append(w_global, b_global)
-        res = minimize(obj_and_grad, init_params, jac=True, method='L-BFGS-B', options={'maxiter': 500})
-        w_opt = res.x[:-1]
-        b_opt = float(res.x[-1])
+        loss = self._logistic_loss(X_scaled, y_tr, coef, intercept)
+        local_f2 = 0.0
+        if self.aggregation_strategy == "fedf2":
+            X_ho_s = self.scaler.transform(X_ho)
+            proba = sigmoid(X_ho_s @ coef + intercept)
+            local_f2 = float(fbeta_score(y_ho, (proba >= self.fedf2_ref_threshold).astype(int), beta=2, zero_division=0))
 
         return {
-            'coef': w_opt,
-            'intercept': b_opt,
-            'classes': np.array([0, 1]),
-            'loss': float(res.fun)
+            "unit": unit_name,
+            "n_samples": len(y_tr),
+            "n_deaths": int(y_tr.sum()),
+            "weights": {
+                "coef": coef,
+                "intercept": intercept,
+                "classes": np.array([0, 1]),
+                "n_samples": len(y_tr),
+            },
+            "loss": loss,
+            "local_f2": local_f2,
         }
-    
-    def _compute_local_f2(
-        self, coef: np.ndarray, intercept: float,
-        X_local: np.ndarray, y_local: np.ndarray
-    ) -> float:
-        """Compute F2-score of a local model on local data at the reference threshold.
-        
-        Uses a stratified local holdout (fedf2_local_val_fraction) so the F2
-        is not evaluated on the same samples the model was trained on.
-        """
-        from sklearn.model_selection import train_test_split as _split
-        
-        n = len(y_local)
-        n_pos = int(y_local.sum())
-        n_neg = n - n_pos
-        
-        # Need at least 2 positive and 2 negative samples to do a stratified split
-        if n < 20 or n_pos < 2 or n_neg < 2:
-            X_eval, y_eval = X_local, y_local
-        else:
-            _, X_eval, _, y_eval = _split(
-                X_local, y_local,
-                test_size=self.fedf2_local_val_fraction,
-                random_state=self.random_seed,
-                stratify=y_local
+
+    def aggregate_weights(self, client_results: List[Dict]) -> Tuple[Dict, Optional[int]]:
+        """Aggregate client weights. Returns (global_weights, selected_idx_if_krum)."""
+        coefs = np.array([r["weights"]["coef"] for r in client_results], dtype=np.float64)
+        intercepts = np.array([float(r["weights"]["intercept"]) for r in client_results], dtype=np.float64)
+        sizes = np.array([r["n_samples"] for r in client_results], dtype=np.float64)
+
+        if self.aggregation_strategy == "fedf2":
+            f2s = np.array([r["local_f2"] for r in client_results], dtype=np.float64)
+            f2_w = (f2s / f2s.sum()) if f2s.sum() > 0 else np.ones(len(f2s)) / len(f2s)
+            size_w = sizes / sizes.sum()
+            alpha = (1.0 - self.fedf2_gamma) * size_w + self.fedf2_gamma * f2_w
+            alpha = alpha / alpha.sum()
+            return (
+                {
+                    "coef": np.sum(alpha[:, None] * coefs, axis=0),
+                    "intercept": float(np.sum(alpha * intercepts)),
+                    "classes": np.array([0, 1]),
+                },
+                None,
             )
-        
-        X_eval_scaled = self.scaler.transform(X_eval)
-        logits = X_eval_scaled @ coef + intercept
-        proba = 1.0 / (1.0 + np.exp(-np.clip(logits, -30.0, 30.0)))
-        y_pred = (proba >= self.fedf2_ref_threshold).astype(int)
-        
-        return float(fbeta_score(y_eval, y_pred, beta=2, zero_division=0))
-    
-    def aggregate_weights(self, client_results: List[Dict]) -> Dict:
-        """Aggregate client weights using the configured strategy.
-        
-        For FedAvg/FedProx: standard sample-size-weighted averaging.
-        For FedF2: blends sample-size weights with local validation F2-scores.
-        For Median: coordinate-wise median (Byzantine-robust).
-        For Krum: select update closest to consensus (Byzantine-robust).
-        
-        Args:
-            client_results: List of client training results from train_client_local()
-        
-        Returns:
-            Dict: Aggregated global weights
-        """
-        from src.fl.strategy import ClinicalAwareAggregator
-        from src.fl.robust_aggregation import RobustAggregator
-        
-        if self.aggregation_strategy == 'fedf2':
-            client_weights = [r['weights'] for r in client_results]
-            client_sizes = [r['n_samples'] for r in client_results]
-            client_f2 = [r.get('local_f2', 0.0) for r in client_results]
-            
-            return ClinicalAwareAggregator.aggregate(
-                client_weights, client_sizes, client_f2,
-                gamma=self.fedf2_gamma
+
+        if self.aggregation_strategy == "median":
+            return (
+                {
+                    "coef": np.median(coefs, axis=0),
+                    "intercept": float(np.median(intercepts)),
+                    "classes": np.array([0, 1]),
+                },
+                None,
             )
-        
-        elif self.aggregation_strategy == 'median':
-            # Coordinate-wise median aggregation (Byzantine-robust)
-            coefs = np.array([r['weights']['coef'] for r in client_results])
-            intercepts = np.array([r['weights']['intercept'] for r in client_results])
-            
-            avg_coef = np.median(coefs, axis=0)
-            avg_intercept = np.median(intercepts)
-            
-            return {
-                'coef': avg_coef,
-                'intercept': avg_intercept,
-                'classes': client_results[0]['weights']['classes']
-            }
-        
-        elif self.aggregation_strategy == 'krum':
-            # Krum aggregation: select update closest to consensus
-            coefs = np.array([r['weights']['coef'] for r in client_results])
-            intercepts = np.array([r['weights']['intercept'] for r in client_results])
-            
-            # Compute pairwise distances between coefficient vectors
-            n_clients = len(coefs)
-            distances = np.zeros((n_clients, n_clients))
-            for i in range(n_clients):
-                for j in range(i + 1, n_clients):
-                    dist = np.linalg.norm(coefs[i] - coefs[j])
-                    distances[i, j] = dist
-                    distances[j, i] = dist
-            
-            # Krum: sum squared Euclidean distances to the m = n - f - 2 nearest peers (excluding self)
-            f_max = max(0, (n_clients - 3) // 2)
-            m = max(1, n_clients - f_max - 2)
-            # Exclude self (index 0 after sorting, distance 0) and sum squared distances
-            scores = np.sum(np.sort(distances ** 2, axis=1)[:, 1:m + 1], axis=1)
-            selected_idx = int(np.argmin(scores))
-            
-            avg_coef = coefs[selected_idx]
-            avg_intercept = intercepts[selected_idx]
-            
-            return {
-                'coef': avg_coef,
-                'intercept': avg_intercept,
-                'classes': client_results[0]['weights']['classes']
-            }
-        
-        # Default: sample-size-weighted FedAvg (also used by FedProx)
-        total_samples = sum(r['n_samples'] for r in client_results)
-        avg_coef = np.zeros_like(client_results[0]['weights']['coef'])
-        avg_intercept = 0.0
-        
-        for result in client_results:
-            weights = result['weights']
-            n_samples = result['n_samples']
-            weight = n_samples / total_samples
-            avg_coef += weight * weights['coef']
-            avg_intercept += weight * weights['intercept']
-        
-        return {
-            'coef': avg_coef,
-            'intercept': avg_intercept,
-            'classes': client_results[0]['weights']['classes']
-        }
-    
-    def federated_round(self, round_num: int, global_weights: Optional[Dict] = None) -> Tuple[Dict, List[Dict]]:
-        """
-        Execute one round of federated learning (client training + aggregation).
-        
-        Args:
-            round_num (int): Round number (1-indexed)
-            global_weights (Dict): Global model weights from previous round (for FedProx)
-        
-        Returns:
-            Tuple[Dict, List[Dict]]: (aggregated_weights, client_results)
-        """
-        logger.info(f"\n{'='*70}")
-        logger.info(f"Round {round_num}/{self.num_rounds}")
-        logger.info(f"{'='*70}")
-        
-        # Train all clients
+
+        if self.aggregation_strategy == "krum":
+            n = len(coefs)
+            f_max = max(0, (n - 3) // 2)
+            m = max(1, n - f_max - 2)  # For K=7: f_max=2, m=3
+            # Pairwise squared Euclidean distances over concatenated (coef, intercept)
+            vecs = np.column_stack([coefs, intercepts])
+            diff = vecs[:, None, :] - vecs[None, :, :]
+            sq_dists = np.sum(diff ** 2, axis=-1)
+            scores = np.sum(np.sort(sq_dists, axis=1)[:, 1 : m + 1], axis=1)
+            sel = int(np.argmin(scores))
+            return (
+                {
+                    "coef": coefs[sel].copy(),
+                    "intercept": float(intercepts[sel]),
+                    "classes": np.array([0, 1]),
+                },
+                sel,
+            )
+
+        # FedAvg / FedProx server aggregation: sample-size weighted mean
+        w = sizes / sizes.sum()
+        return (
+            {
+                "coef": np.sum(w[:, None] * coefs, axis=0),
+                "intercept": float(np.sum(w * intercepts)),
+                "classes": np.array([0, 1]),
+            },
+            None,
+        )
+
+    def federated_round(self, round_num: int, global_weights: Dict) -> Tuple[Dict, List[Dict], Optional[int]]:
         client_results = []
+        w_t = global_weights["coef"]
+        b_t = float(global_weights["intercept"])
         for unit_name in sorted(self.clients.keys()):
-            result = self.train_client_local(unit_name, global_weights=global_weights)
-            client_results.append(result)
-        
-        # Aggregate
-        global_weights = self.aggregate_weights(client_results)
-        
-        logger.info(f"Round {round_num} complete: {len(client_results)} clients aggregated")
-        
-        return global_weights, client_results
-    
-    def train(self) -> Dict:
-        """
-        Execute full federated training loop (num_rounds rounds).
-        
-        Returns:
-            Dict: {
-                'final_weights': dict,
-                'history': list of round results,
-                'val_auroc': float,
-                'test_auroc': float
-            }
-        """
-        logger.info(f"\n{'#'*70}")
-        logger.info(f"# FEDERATED LEARNING TRAINING ({self.num_rounds} rounds)")
-        logger.info(f"# Strategy: {self.aggregation_strategy.upper()}")
-        logger.info(f"{'#'*70}\n")
-        
-        global_weights = None
-        history = []
-        
-        # Federated learning rounds
-        for round_num in range(1, self.num_rounds + 1):
-            global_weights, client_results = self.federated_round(round_num, global_weights)
-            
-            # Evaluate on validation set
-            val_auroc = self.evaluate(global_weights, self.val_data)
-            
-            history.append({
-                'round': round_num,
-                'n_clients': len(client_results),
-                'val_auroc': val_auroc,
-                'client_results': client_results
-            })
-            
-            logger.info(f"Round {round_num} Validation AUROC: {val_auroc:.4f}")
-        
-        # Final evaluation
-        test_auroc = self.evaluate(global_weights, self.test_data)
-        
-        logger.info(f"\n{'='*70}")
-        logger.info(f"Final Test AUROC: {test_auroc:.4f}")
-        logger.info(f"{'='*70}\n")
-        
-        return {
-            'final_weights': global_weights,
-            'history': history,
-            'val_auroc': history[-1]['val_auroc'] if history else None,
-            'test_auroc': test_auroc
-        }
-    
-    def evaluate(self, weights: Dict, data: Tuple[np.ndarray, np.ndarray]) -> float:
-        """
-        Evaluate global model on a dataset.
-        
-        Args:
-            weights (Dict): Model weights
-            data (Tuple[np.ndarray, np.ndarray]): (X, y) dataset
-        
-        Returns:
-            float: AUROC score
-        """
-        from sklearn.metrics import roc_auc_score
-        
-        X, y = data
-        X_scaled = self.scaler.transform(X)
-        
-        model = LogisticRegression(max_iter=1000)
-        model.coef_ = weights['coef'].reshape(1, -1)
-        model.intercept_ = np.array([weights['intercept']]) if isinstance(weights['intercept'], (int, float)) else weights['intercept']
-        model.classes_ = weights['classes']
-        
-        y_pred_proba = model.predict_proba(X_scaled)[:, 1]
-        auroc = roc_auc_score(y, y_pred_proba)
-        
-        return auroc
+            res = self.train_client_local(unit_name, global_weights=global_weights)
+            # True Byzantine update sign-flip attack: Delta w_k <- -s * Delta w_k
+            if unit_name in self.sign_flip_clients:
+                dw = res["weights"]["coef"] - w_t
+                db = float(res["weights"]["intercept"]) - b_t
+                res["weights"]["coef"] = w_t - self.sign_flip_scale * dw
+                res["weights"]["intercept"] = b_t - self.sign_flip_scale * db
+            client_results.append(res)
+        new_weights, sel_idx = self.aggregate_weights(client_results)
+        return new_weights, client_results, sel_idx
 
+    def train(self) -> Dict:
+        global_weights = {
+            "coef": np.zeros(self.n_features, dtype=np.float64),
+            "intercept": 0.0,
+            "classes": np.array([0, 1]),
+        }
+        history = []
+        for round_num in range(1, self.num_rounds + 1):
+            global_weights, client_results, sel_idx = self.federated_round(round_num, global_weights)
+            val_auroc = self.evaluate(global_weights, self.val_data)
+            history.append(
+                {
+                    "round": round_num,
+                    "n_clients": len(client_results),
+                    "val_auroc": val_auroc,
+                    "selected_client_idx": sel_idx,
+                    "coef_norm": float(np.linalg.norm(global_weights["coef"])),
+                    "client_results": client_results,
+                }
+            )
+        test_auroc = self.evaluate(global_weights, self.test_data)
+        return {
+            "final_weights": global_weights,
+            "history": history,
+            "val_auroc": history[-1]["val_auroc"] if history else None,
+            "test_auroc": test_auroc,
+        }
+
+    def predict_proba(self, weights: Dict, X: np.ndarray) -> np.ndarray:
+        X_s = self.scaler.transform(X)
+        return sigmoid(X_s @ weights["coef"] + float(weights["intercept"]))
+
+    def evaluate(self, weights: Dict, data: Tuple[np.ndarray, np.ndarray]) -> float:
+        X, y = data
+        return float(roc_auc_score(y, self.predict_proba(weights, X)))

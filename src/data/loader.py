@@ -31,7 +31,7 @@ cohort_base AS (
     f.intime, f.outtime,
     EXTRACT(YEAR FROM a.admittime) - p.anchor_year + p.anchor_age AS age,
     CASE WHEN p.gender = 'M' THEN 1.0 ELSE 0.0 END AS gender_M,
-    CASE WHEN a.admission_type IN ('EMERGENCY', 'URGENT') THEN 1.0 ELSE 0.0 END AS admission_emergency,
+    CASE WHEN a.admission_type IN ('EW EMER.', 'DIRECT EMER.', 'URGENT') THEN 1.0 ELSE 0.0 END AS admission_emergency,
     CASE WHEN a.insurance LIKE '%Medicare%' THEN 1.0 ELSE 0.0 END AS insurance_medicare,
     a.hospital_expire_flag
   FROM first_icu f
@@ -42,69 +42,82 @@ cohort_base AS (
 ),
 -- Heart Rate (chartevents itemid 220045)
 hr_24h AS (
-  SELECT stay_id, 
+
+  SELECT cb.stay_id, 
     ROUND(AVG(CAST(valuenum AS FLOAT64)), 2) as heart_rate_mean,
     ROUND(MIN(CAST(valuenum AS FLOAT64)), 2) as heart_rate_min,
     ROUND(MAX(CAST(valuenum AS FLOAT64)), 2) as heart_rate_max
-  FROM `{BQ_DATASET_ICU}.chartevents`
+  FROM cohort_base cb
+  JOIN `{BQ_DATASET_ICU}.chartevents` c USING(stay_id)
   WHERE itemid = 220045 AND valuenum IS NOT NULL AND valuenum BETWEEN 0 AND 300
-    AND stay_id IN (SELECT stay_id FROM cohort_base)
-  GROUP BY stay_id
+    AND c.charttime >= cb.intime AND c.charttime < DATETIME_ADD(cb.intime, INTERVAL 24 HOUR)
+  GROUP BY cb.stay_id
 ),
 -- Systolic BP (chartevents itemid 220050)
 sbp_24h AS (
-  SELECT stay_id, 
+
+  SELECT cb.stay_id, 
     ROUND(AVG(CAST(valuenum AS FLOAT64)), 2) as sbp_mean,
     ROUND(MIN(CAST(valuenum AS FLOAT64)), 2) as sbp_min
-  FROM `{BQ_DATASET_ICU}.chartevents`
-  WHERE itemid = 220050 AND valuenum IS NOT NULL AND valuenum BETWEEN 0 AND 400
-    AND stay_id IN (SELECT stay_id FROM cohort_base)
-  GROUP BY stay_id
+  FROM cohort_base cb
+  JOIN `{BQ_DATASET_ICU}.chartevents` c USING(stay_id)
+  WHERE itemid IN (220050, 220179) AND valuenum IS NOT NULL AND valuenum BETWEEN 0 AND 400
+    AND c.charttime >= cb.intime AND c.charttime < DATETIME_ADD(cb.intime, INTERVAL 24 HOUR)
+  GROUP BY cb.stay_id
 ),
--- Diastolic BP (chartevents itemid 220051, use as proxy for MBP)
+-- Mean arterial pressure (invasive 220052, non-invasive 220181)
 mbp_24h AS (
-  SELECT stay_id, 
+
+  SELECT cb.stay_id, 
     ROUND(AVG(CAST(valuenum AS FLOAT64)), 2) as mbp_mean,
     ROUND(MIN(CAST(valuenum AS FLOAT64)), 2) as mbp_min
-  FROM `{BQ_DATASET_ICU}.chartevents`
-  WHERE itemid = 220051 AND valuenum IS NOT NULL AND valuenum BETWEEN 0 AND 300
-    AND stay_id IN (SELECT stay_id FROM cohort_base)
-  GROUP BY stay_id
+  FROM cohort_base cb
+  JOIN `{BQ_DATASET_ICU}.chartevents` c USING(stay_id)
+  WHERE itemid IN (220052, 220181) AND valuenum IS NOT NULL AND valuenum BETWEEN 0 AND 300
+    AND c.charttime >= cb.intime AND c.charttime < DATETIME_ADD(cb.intime, INTERVAL 24 HOUR)
+  GROUP BY cb.stay_id
 ),
 -- Respiratory Rate (chartevents itemid 220210)
 rr_24h AS (
-  SELECT stay_id, 
+
+  SELECT cb.stay_id, 
     ROUND(AVG(CAST(valuenum AS FLOAT64)), 2) as resp_rate_mean,
     ROUND(MAX(CAST(valuenum AS FLOAT64)), 2) as resp_rate_max
-  FROM `{BQ_DATASET_ICU}.chartevents`
+  FROM cohort_base cb
+  JOIN `{BQ_DATASET_ICU}.chartevents` c USING(stay_id)
   WHERE itemid = 220210 AND valuenum IS NOT NULL AND valuenum BETWEEN 0 AND 60
-    AND stay_id IN (SELECT stay_id FROM cohort_base)
-  GROUP BY stay_id
+    AND c.charttime >= cb.intime AND c.charttime < DATETIME_ADD(cb.intime, INTERVAL 24 HOUR)
+  GROUP BY cb.stay_id
 ),
 -- Temperature (chartevents itemid 223762 = Celsius)
 temp_24h AS (
-  SELECT stay_id, ROUND(AVG(CAST(valuenum AS FLOAT64)), 2) as temperature_mean
-  FROM `{BQ_DATASET_ICU}.chartevents`
-  WHERE itemid = 223762 AND valuenum IS NOT NULL AND valuenum BETWEEN 25 AND 45
-    AND stay_id IN (SELECT stay_id FROM cohort_base)
-  GROUP BY stay_id
+
+  SELECT cb.stay_id, ROUND(AVG(IF(itemid = 223761, (CAST(valuenum AS FLOAT64) - 32) * 5 / 9, CAST(valuenum AS FLOAT64))), 2) as temperature_mean
+  FROM cohort_base cb
+  JOIN `{BQ_DATASET_ICU}.chartevents` c USING(stay_id)
+  WHERE valuenum IS NOT NULL
+    AND ((itemid = 223762 AND valuenum BETWEEN 25 AND 45) OR (itemid = 223761 AND valuenum BETWEEN 77 AND 113))
+    AND c.charttime >= cb.intime AND c.charttime < DATETIME_ADD(cb.intime, INTERVAL 24 HOUR)
+  GROUP BY cb.stay_id
 ),
 -- SpO2 (chartevents itemid 220277)
 spo2_24h AS (
-  SELECT stay_id, 
+
+  SELECT cb.stay_id, 
     ROUND(AVG(CAST(valuenum AS FLOAT64)), 2) as spo2_mean,
     ROUND(MIN(CAST(valuenum AS FLOAT64)), 2) as spo2_min
-  FROM `{BQ_DATASET_ICU}.chartevents`
+  FROM cohort_base cb
+  JOIN `{BQ_DATASET_ICU}.chartevents` c USING(stay_id)
   WHERE itemid = 220277 AND valuenum IS NOT NULL AND valuenum BETWEEN 0 AND 100
-    AND stay_id IN (SELECT stay_id FROM cohort_base)
-  GROUP BY stay_id
+    AND c.charttime >= cb.intime AND c.charttime < DATETIME_ADD(cb.intime, INTERVAL 24 HOUR)
+  GROUP BY cb.stay_id
 ),
 -- Glucose (labevents itemid 50809, from hosp dataset, use hadm_id!)
 glucose_24h AS (
   SELECT cb.stay_id, ROUND(AVG(CAST(l.valuenum AS FLOAT64)), 2) as glucose_mean
   FROM cohort_base cb
   JOIN `{BQ_DATASET_HOSP}.labevents` l USING(hadm_id)
-  WHERE l.itemid = 50809 AND l.valuenum IS NOT NULL AND l.valuenum BETWEEN 0 AND 1000
+  WHERE l.itemid IN (50931, 50809) AND l.valuenum IS NOT NULL AND l.valuenum BETWEEN 0 AND 1000
     AND l.charttime >= cb.intime AND l.charttime < DATETIME_ADD(cb.intime, INTERVAL 24 HOUR)
   GROUP BY cb.stay_id
 ),
@@ -151,7 +164,7 @@ hemoglobin_24h AS (
   SELECT cb.stay_id, ROUND(MIN(CAST(l.valuenum AS FLOAT64)), 2) as hemoglobin_min
   FROM cohort_base cb
   JOIN `{BQ_DATASET_HOSP}.labevents` l USING(hadm_id)
-  WHERE l.itemid = 50811 AND l.valuenum IS NOT NULL AND l.valuenum BETWEEN 0 AND 20
+  WHERE l.itemid IN (51222, 50811) AND l.valuenum IS NOT NULL AND l.valuenum BETWEEN 0 AND 20
     AND l.charttime >= cb.intime AND l.charttime < DATETIME_ADD(cb.intime, INTERVAL 24 HOUR)
   GROUP BY cb.stay_id
 ),
@@ -173,12 +186,28 @@ bicarbonate_24h AS (
     AND l.charttime >= cb.intime AND l.charttime < DATETIME_ADD(cb.intime, INTERVAL 24 HOUR)
   GROUP BY cb.stay_id
 ),
--- Lactate (labevents itemid 50954)
+-- Lactate (labevents itemid 50813)
 lactate_24h AS (
   SELECT cb.stay_id, ROUND(MAX(CAST(l.valuenum AS FLOAT64)), 2) as lactate_max
   FROM cohort_base cb
   JOIN `{BQ_DATASET_HOSP}.labevents` l USING(hadm_id)
-  WHERE l.itemid = 50954 AND l.valuenum IS NOT NULL AND l.valuenum BETWEEN 0 AND 50
+  WHERE l.itemid = 50813 AND l.valuenum IS NOT NULL AND l.valuenum BETWEEN 0 AND 50
+    AND l.charttime >= cb.intime AND l.charttime < DATETIME_ADD(cb.intime, INTERVAL 24 HOUR)
+  GROUP BY cb.stay_id
+),
+platelet_24h AS (
+  SELECT cb.stay_id, ROUND(MIN(CAST(l.valuenum AS FLOAT64)), 2) as platelet_min
+  FROM cohort_base cb
+  JOIN `{BQ_DATASET_HOSP}.labevents` l USING(hadm_id)
+  WHERE l.itemid = 51265 AND l.valuenum IS NOT NULL AND l.valuenum BETWEEN 1 AND 2000
+    AND l.charttime >= cb.intime AND l.charttime < DATETIME_ADD(cb.intime, INTERVAL 24 HOUR)
+  GROUP BY cb.stay_id
+),
+inr_24h AS (
+  SELECT cb.stay_id, ROUND(MAX(CAST(l.valuenum AS FLOAT64)), 2) as inr_max
+  FROM cohort_base cb
+  JOIN `{BQ_DATASET_HOSP}.labevents` l USING(hadm_id)
+  WHERE l.itemid = 51237 AND l.valuenum IS NOT NULL AND l.valuenum BETWEEN 0.5 AND 20
     AND l.charttime >= cb.intime AND l.charttime < DATETIME_ADD(cb.intime, INTERVAL 24 HOUR)
   GROUP BY cb.stay_id
 ),
@@ -216,10 +245,10 @@ SELECT
   COALESCE(bicarbonate.bicarbonate_min, 0) as bicarbonate_min,
   COALESCE(hemoglobin.hemoglobin_min, 0) as hemoglobin_min,
   COALESCE(wbc.wbc_max, 0) as wbc_max,
-  0 as platelet_min,
+  COALESCE(platelet.platelet_min, 0) as platelet_min,
   COALESCE(lactate.lactate_max, 0) as lactate_max,
   COALESCE(bilirubin.bilirubin_total_max, 0) as bilirubin_total_max,
-  0 as inr_max,
+  COALESCE(inr.inr_max, 0) as inr_max,
   0 as sofa_score,
   0 as sapsii_score,
   0 as charlson_index
@@ -239,6 +268,8 @@ LEFT JOIN hemoglobin_24h hemoglobin ON cb.stay_id = hemoglobin.stay_id
 LEFT JOIN wbc_24h wbc ON cb.stay_id = wbc.stay_id
 LEFT JOIN bicarbonate_24h bicarbonate ON cb.stay_id = bicarbonate.stay_id
 LEFT JOIN lactate_24h lactate ON cb.stay_id = lactate.stay_id
+LEFT JOIN platelet_24h platelet ON cb.stay_id = platelet.stay_id
+LEFT JOIN inr_24h inr ON cb.stay_id = inr.stay_id
 LEFT JOIN bilirubin_24h bilirubin ON cb.stay_id = bilirubin.stay_id
 ORDER BY cb.subject_id
 """

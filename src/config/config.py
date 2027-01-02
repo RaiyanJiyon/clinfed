@@ -71,7 +71,7 @@ TARGET_COLUMN = "hospital_expire_flag"
 # Cohort filters
 COHORT_MIN_AGE = 18
 COHORT_MAX_AGE = None  # No upper limit
-COHORT_MIN_ICU_LOS_HOURS = 4
+COHORT_MIN_ICU_LOS_HOURS = 24  # landmark: full 24 h observation window
 COHORT_FIRST_ICU_STAY_ONLY = True
 
 # ICU Care Units (real MIMIC-IV units for non-IID partitioning)

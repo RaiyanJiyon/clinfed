@@ -20,7 +20,7 @@ results/plots/*.png
 .env.local
 
 # Ignore all other files in the data directory except the specified CSVs
-data/
+/data/
 
 # Development and planning documents
 PHASE_PLAN.md
